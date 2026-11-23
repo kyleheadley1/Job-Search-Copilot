@@ -44,7 +44,7 @@ The same panel checks whether higher fit scores lined up with more callbacks, fl
 
 ## Engineering Highlights
 
-- **MCP without a second backend.** Cursor and Claude Desktop talk to the existing Gmail, evaluation, recovery, and insights services over stdio. Compact tools return allowlisted fields only. Assistants cannot confirm a JD, rescore, send email, or mutate the tracker.
+- **MCP without a second backend.** Cursor and Claude Desktop talk to the existing Gmail, evaluation, recovery, and insights services over stdio. Compact tools return allowlisted fields only. Assistants can propose changes; score revisions require dashboard approval; no email sending.
 - **Persistent recovery orchestration.** Missing-JD search uses a Mongo-backed queue with atomic leases, retry schedules, and duplicate-URL prevention. Overlapping sessions cannot claim the same application. Progress survives chat history.
 - **Evidence before scoring.** Submitted postings store an immutable evidence snapshot and a shadow recommendation. Shadow mode never confirms or scores. You confirm in JD Review; historical scores stay frozen.
 - **Identity and non-job handling.** Claim keys are grouped over a 120-day identity window, then filtered for eligibility, so submit cannot silently merge orphan keys. Talent-pool or event registrations are an explicit `not_a_job_posting` class, distinct from `not_found`. Removed or rejected candidate URLs are not reactivated on duplicate submit; location disagreements can be held for geographic review.
