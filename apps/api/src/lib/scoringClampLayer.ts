@@ -1,3 +1,4 @@
+import { employerIsTeamOfListingCompany } from "./employerLocationSignals.js";
 import { SCORING_CLAMP_POLICY } from "../config/scoringClampPolicy.js";
 import { STACK_MISMATCH_CAPS } from "../config/scoringPolicy.js";
 import type { ExtractedJobData } from "../types/job.js";
@@ -132,7 +133,8 @@ export const detectFinanceClampContext = (
     Boolean(
       job.employerCompanyName?.trim() &&
         job.listingCompanyName?.trim() &&
-        normalizeText(job.employerCompanyName!) !== normalizeText(job.listingCompanyName!),
+        normalizeText(job.employerCompanyName!) !== normalizeText(job.listingCompanyName!) &&
+        !employerIsTeamOfListingCompany(job),
     ) ||
     STAFFING_AGENCY_RE.test(normalizeText(job.company ?? "")) ||
     STAFFING_AGENCY_RE.test(normalizeText(job.agencyCompanyName ?? "")) ||
@@ -158,7 +160,8 @@ export const detectStaffAugContractRole = (job: ExtractedJobData): boolean => {
   if (
     job.employerCompanyName?.trim() &&
     job.listingCompanyName?.trim() &&
-    normalizeText(job.employerCompanyName) !== normalizeText(job.listingCompanyName)
+    normalizeText(job.employerCompanyName) !== normalizeText(job.listingCompanyName) &&
+    !employerIsTeamOfListingCompany(job)
   ) {
     return true;
   }

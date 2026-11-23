@@ -65,6 +65,19 @@ export const createLiveDeps = (): McpDeps => {
         upsertIfUnscored: (evaluation) => evaluationsRepository.upsertIfUnscored(evaluation),
       }, MCP_MAX_DAYS),
     proposeScoringCorrection: proposeClaudeScoringCorrection,
+    rescoreApplication: async (input) => {
+      const { proposeDeterministicRevision, publicRevisionView } = await import(
+        "../services/scoring/scoreRevisions.service.js"
+      );
+      const revision = await proposeDeterministicRevision({
+        applicationKey: input.applicationKey,
+        allowRoleLaneChange: input.allowRoleLaneChange,
+        reason: input.reason,
+        via: "mcp",
+        actor: "claude",
+      });
+      return { approved: false, ...publicRevisionView(revision) };
+    },
     claimJdRecoveryBatch: queue.claim,
     recordJdRecoveryOutcome: queue.record,
     getJdRecoveryProgress: queue.progress,

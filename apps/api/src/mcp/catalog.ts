@@ -96,6 +96,7 @@ export type McpDeps = {
   listUnconfirmedProspects?: (input: ListUnconfirmedInput) => Promise<unknown>;
   linkProspectToApplication?: (input: { prospectId: string; applicationKey: string }) => Promise<LinkProspectResult>;
   repairReceiptScores?: (input: { apply: boolean; sinceDays?: number }) => Promise<unknown>;
+  rescoreApplication?: (input: { applicationKey: string; allowRoleLaneChange?: boolean; reason?: string }) => Promise<unknown>;
   classifyApplicationPostingKind?: (input: {
     applicationKey: string;
     postingKind: (typeof POSTING_KINDS)[number];
@@ -330,6 +331,31 @@ const repairReceiptScores = async (args: z.infer<typeof RepairReceiptScoresInput
     throw new McpToolError("NOT_AVAILABLE", "Receipt-score repair is not available in this server.");
   }
   return deps.repairReceiptScores(args);
+};
+
+export const RescoreApplicationInputSchema = z
+  .object({
+    applicationKey: z.string().min(1).max(500),
+    allowRoleLaneChange: z.boolean().optional(),
+    reason: z.string().max(1000).optional(),
+  })
+  .strict();
+
+const rescoreApplication = async (args: z.infer<typeof RescoreApplicationInputSchema>, deps: McpDeps) => {
+  if (!deps.rescoreApplication) {
+    throw new McpToolError("NOT_AVAILABLE", "Rescoring is not available in this server.");
+  }
+  try {
+    return await deps.rescoreApplication(args);
+  } catch (error) {
+    if (error instanceof ScoreRevisionError) {
+      if (isReviewRequiredCode(error.code)) {
+        return { status: "review_required" as const, approved: false as const, code: error.code, message: error.message };
+      }
+      throw new McpToolError(error.code, error.message);
+    }
+    throw error;
+  }
 };
 
 export const ListUnconfirmedProspectsInputSchema = z
@@ -742,6 +768,20 @@ export const MCP_TOOLS = [
       openWorldHint: false,
     },
     execute: proposeScoringCorrection,
+  },
+  {
+    name: "rescore_application" as const,
+    description:
+      "Rescore one already-scored application with the current scoring rules (location and hard gates, finance/staffing checks, specialization docks, role lane, years, seniority, stack). Replays the stored LLM category scores through today's deterministic pipeline; it does not call the paid scorer or change the stored evaluation. Creates a proposed revision only; the user must approve it in the dashboard. Use after a scoring-rule fix to update scores saved under the old rules. Returns NO_CORRECTION when the current rules give the same score. Role-lane changes need allowRoleLaneChange after explicit review.",
+    inputSchema: RescoreApplicationInputSchema,
+    annotations: {
+      title: "Rescore application with current rules",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    execute: rescoreApplication,
   },
 ];
 

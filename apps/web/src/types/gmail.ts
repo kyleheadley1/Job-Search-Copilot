@@ -429,6 +429,8 @@ export type GmailSyncResult = {
   classified: number;
   applicationEmails: number;
   llmFailures: number;
+  /** True when classify failed due to OpenAI quota / empty credit balance. */
+  llmCreditsExhausted?: boolean;
   interviewDetails?: number;
   deferred?: number;
   rateLimited?: boolean;

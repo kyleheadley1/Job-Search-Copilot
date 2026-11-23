@@ -26,8 +26,19 @@ const gmailNote = (app: GmailApplication): string =>
   `From Gmail: ${app.emails[0]?.subject ?? app.status}`;
 
 /**
+ * True when reviving a lapsed row would stick (new progress / terminal outcome),
+ * not when silence would immediately re-lapse it on the next sync.
+ */
+export const shouldReviveFromGmail = (app: GmailApplication, now = Date.now()): boolean => {
+  if (app.trackerStatus !== "lapsed" || !app.suggestedStatus || !app.trackerJobId) return false;
+  return !shouldAutoLapse({ ...app, trackerStatus: app.suggestedStatus }, now);
+};
+
+/**
  * Lapse silent open tracker rows (no Next steps card) and revive a lapsed row when
  * a later email moves the process forward (interview, assessment, offer, rejection).
+ * Stale pipeline status alone (old interview emails + 30d silence) does not revive —
+ * that would flip-flop with auto-lapse every sync.
  */
 export const applyAutomaticTrackerUpdates = async (
   apps: GmailApplication[],
@@ -39,9 +50,9 @@ export const applyAutomaticTrackerUpdates = async (
   const seen = new Set<string>();
   for (const app of apps) {
     if (!app.trackerJobId || seen.has(app.trackerJobId)) continue;
-    if (app.trackerStatus === "lapsed" && app.suggestedStatus) {
+    if (shouldReviveFromGmail(app, now)) {
       seen.add(app.trackerJobId);
-      await deps.updateStatus(app.trackerJobId, app.suggestedStatus, gmailNote(app));
+      await deps.updateStatus(app.trackerJobId, app.suggestedStatus!, gmailNote(app));
       revived += 1;
       continue;
     }

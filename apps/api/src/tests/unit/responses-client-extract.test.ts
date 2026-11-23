@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { extractJsonTextFromOpenAiResponse } from "../../services/llm/responsesClient.js";
+import {
+  extractJsonTextFromOpenAiResponse,
+  isOpenAiCreditsExhausted,
+} from "../../services/llm/responsesClient.js";
 
 describe("extractJsonTextFromOpenAiResponse", () => {
   it("reads top-level output_text when present", () => {
@@ -32,5 +35,20 @@ describe("extractJsonTextFromOpenAiResponse", () => {
   it("returns undefined for empty output", () => {
     expect(extractJsonTextFromOpenAiResponse({ output: [] })).toBeUndefined();
     expect(extractJsonTextFromOpenAiResponse({})).toBeUndefined();
+  });
+});
+
+describe("isOpenAiCreditsExhausted", () => {
+  it("detects quota and credit-balance error codes", () => {
+    expect(isOpenAiCreditsExhausted({ fallbackUsed: true, errorCode: "insufficient_quota" })).toBe(true);
+    expect(isOpenAiCreditsExhausted({ fallbackUsed: true, errorCode: "credit_balance_exhausted" })).toBe(true);
+    expect(
+      isOpenAiCreditsExhausted({
+        fallbackUsed: true,
+        errorMessage: "You exceeded your current quota, please check your plan and billing details.",
+      }),
+    ).toBe(true);
+    expect(isOpenAiCreditsExhausted({ fallbackUsed: true, errorCode: "rate_limit_exceeded" })).toBe(false);
+    expect(isOpenAiCreditsExhausted({ fallbackUsed: false })).toBe(false);
   });
 });

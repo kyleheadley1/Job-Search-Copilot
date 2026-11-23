@@ -26,6 +26,8 @@ export type GmailSyncResult = {
   classified: number;
   applicationEmails: number;
   llmFailures: number;
+  /** At least one classify call failed because the OpenAI account has no credits / quota. */
+  llmCreditsExhausted: boolean;
   /** Interview emails whose round details were extracted, including older emails backfilled this run. */
   interviewDetails: number;
   /** Emails left for the next sync (fetch failed or Gmail's per-minute limit was hit). */
@@ -180,6 +182,7 @@ const processMessages = async (opts: {
     classified: 0,
     applicationEmails: 0,
     llmFailures: 0,
+    llmCreditsExhausted: false,
     interviewDetails: 0,
     deferred: 0,
     rateLimited: false,
@@ -217,9 +220,10 @@ const processMessages = async (opts: {
       return;
     }
     result.prefiltered += 1;
-    const { classification, llmSucceeded } = await classifyEmailWithLlm(email);
+    const { classification, llmSucceeded, creditsExhausted } = await classifyEmailWithLlm(email);
     result.classified += 1;
     if (!llmSucceeded) result.llmFailures += 1;
+    if (creditsExhausted) result.llmCreditsExhausted = true;
     if (classification.isApplicationEmail) result.applicationEmails += 1;
     if (classification.isApplicationEmail && classification.eventType === "interview") {
       const extracted = await extractInterviewDetail(email);

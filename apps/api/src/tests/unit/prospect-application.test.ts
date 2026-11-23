@@ -6,6 +6,7 @@ import {
   linkProspectToApplication,
   type LinkProspectDeps,
   listUnconfirmedProspects,
+  looseCompanyMatch,
   markProspectApplied,
   ProspectApplicationError,
   type ProspectApplicationDeps,
@@ -209,6 +210,34 @@ describe("listUnconfirmedProspects", () => {
     expect(result.prospects[0]!.duplicateIds).toEqual(["dw2"]);
     expect(result.needsAnswer).toBe(1);
     expect(result.appliedNoEmail).toBe(1);
+  });
+
+  it("hides unanswered prospects already answered by a tracker row or a differently named email", async () => {
+    const rows = [
+      prospect({ id: "abn", company: "Abnormal Security", companyKey: "abnormal security", title: "Software Engineer 1 - Data Platforms" }),
+      prospect({ id: "stl", company: "STLabs", companyKey: "stlabs", title: "Software Engineer, Agents" }),
+      prospect({ id: "trk", company: "Raydar", companyKey: "raydar", title: "Founding Product Engineer" }),
+      prospect({ id: "open", company: "Nobody", companyKey: "nobody", title: "Platform Engineer" }),
+    ];
+    const jobs = [
+      { id: "j1", status: "applied", updatedAt: daysAgo(3), extracted: { company: "Raydar", companyDisplayName: "Raydar", title: "Founding Product Engineer" } },
+    ] as unknown as JobRecord[];
+    const { deps } = makeDeps(rows, {
+      apps: [
+        app({ key: "a1", company: "Abnormal AI", role: "Software Engineer 1 - Data Platforms" }),
+        app({ key: "a2", company: "Standard Template Labs", role: "Software Engineer, Agents" }),
+      ],
+      jobs,
+    });
+    const result = await listUnconfirmedProspects({}, deps);
+    expect(result.prospects.map((p) => p.prospectId)).toEqual(["open"]);
+  });
+
+  it("matches differently named companies conservatively", () => {
+    expect(looseCompanyMatch("Abnormal Security", "Abnormal AI")).toBe(true);
+    expect(looseCompanyMatch("STLabs", "Standard Template Labs")).toBe(true);
+    expect(looseCompanyMatch("Bask Health", "Neko Health")).toBe(false);
+    expect(looseCompanyMatch("The Agency", "The Bank")).toBe(false);
   });
 
   it("can hide applied_no_email rows", async () => {

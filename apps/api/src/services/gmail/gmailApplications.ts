@@ -233,6 +233,18 @@ const STAGE_NAME_RE =
 
 export const isStageNameRole = (role: string): boolean => STAGE_NAME_RE.test(role.trim());
 
+/**
+ * Program intake labels the classifier sometimes reports as the role ("Cohort 3",
+ * "2027 Cohort", "Summer 2026 Batch"). They name when you'd start, not which job.
+ */
+const PROGRAM_LABEL_RE =
+  /^(?:(?:spring|summer|fall|autumn|winter)\s+)?(?:\d{4}\s+)?(?:cohort|batch|class|intake|wave)(?:\s+(?:of\s+)?[\w-]{1,6})?$/i;
+
+export const isProgramLabelRole = (role: string): boolean => PROGRAM_LABEL_RE.test(role.trim());
+
+/** Not a job title: a meeting name or a program intake label. */
+const isNonTitleRole = (role: string): boolean => isStageNameRole(role) || isProgramLabelRole(role);
+
 /** True when a title is only generic engineering words ("Software Engineer") with no specialty. */
 export const isGenericRole = (role: string): boolean => [...matchTokens(role)].every((t) => GENERIC_ROLE_TOKENS.has(t));
 
@@ -246,7 +258,7 @@ const groupMessages = (messages: StoredGmailMessage[]): Group[] => {
     if (!companyKey) continue;
     const bucket = byCompany.get(companyKey) ?? { company: c.company, roled: [], unroled: [] };
     byCompany.set(companyKey, bucket);
-    if (!c.role || isStageNameRole(c.role)) {
+    if (!c.role || isNonTitleRole(c.role)) {
       bucket.unroled.push(m);
       continue;
     }
@@ -285,6 +297,17 @@ const groupMessages = (messages: StoredGmailMessage[]): Group[] => {
   const groups: Group[] = [];
   for (const [companyKey, bucket] of byCompany) {
     const company = displayCompanyName(companyKey, bucket.company);
+    if (bucket.unroled.length > 0 && bucket.roled.length > 1) {
+      // Untitled mail in the same thread as exactly one titled application belongs to it
+      // (a rejection reply on the interview thread, say), even when the company has several openings.
+      const remaining: StoredGmailMessage[] = [];
+      for (const m of bucket.unroled) {
+        const owners = bucket.roled.filter((g) => g.messages.some((o) => o.threadId === m.threadId));
+        if (owners.length === 1) owners[0]!.messages.push(m);
+        else remaining.push(m);
+      }
+      bucket.unroled = remaining;
+    }
     if (bucket.unroled.length > 0) {
       if (bucket.roled.length === 1) bucket.roled[0]!.messages.push(...bucket.unroled);
       else groups.push({ companyKey, company, role: null, messages: bucket.unroled });

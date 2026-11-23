@@ -48,9 +48,13 @@ vi.mock("../../services/gmail/trackerAutoLapse.js", () => ({
   syncTrackerFromGmailQuietly: vi.fn(async () => ({ lapsed: 0, revived: 0 })),
 }));
 
-vi.mock("../../services/llm/responsesClient.js", () => ({
-  responsesClient: { runStructured: (...args: unknown[]) => runStructuredMock(...args) },
-}));
+vi.mock("../../services/llm/responsesClient.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/llm/responsesClient.js")>();
+  return {
+    ...actual,
+    responsesClient: { runStructured: (...args: unknown[]) => runStructuredMock(...args) },
+  };
+});
 
 vi.mock("../../services/gmail/gmailClient.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../services/gmail/gmailClient.js")>();
@@ -256,6 +260,7 @@ describe("gmail routes", () => {
       classified: 1,
       applicationEmails: 1,
       llmFailures: 0,
+      llmCreditsExhausted: false,
     });
     expect(vi.mocked(gmailClient.listMessageIds).mock.calls[0]![0]).toMatch(/^newer_than:7d /);
     expect(runStructuredMock).toHaveBeenCalledTimes(1);

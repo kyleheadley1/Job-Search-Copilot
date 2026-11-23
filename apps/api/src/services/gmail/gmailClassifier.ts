@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { withLlmContext } from "../llm/llmUsage.js";
-import { responsesClient } from "../llm/responsesClient.js";
+import { isOpenAiCreditsExhausted, responsesClient } from "../llm/responsesClient.js";
 import type { ParsedEmail } from "./gmailClient.js";
 import type { ActionRequest } from "./actionRequest.js";
 import type { InterviewDetail } from "./interviewRounds.js";
@@ -143,6 +143,7 @@ const NOT_APPLICATION: EmailClassification = {
 export const classifyEmailWithLlm = async (email: ParsedEmail): Promise<{
   classification: EmailClassification;
   llmSucceeded: boolean;
+  creditsExhausted: boolean;
 }> => {
   const userPrompt = [
     `From: ${email.from}`,
@@ -164,6 +165,7 @@ export const classifyEmailWithLlm = async (email: ParsedEmail): Promise<{
   const data = result.data;
   return {
     llmSucceeded: result.success,
+    creditsExhausted: !result.success && isOpenAiCreditsExhausted(result.diagnostics),
     classification: {
       isApplicationEmail: data.isApplicationEmail && Boolean(data.company),
       company: data.company ?? null,

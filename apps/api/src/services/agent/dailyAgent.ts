@@ -286,12 +286,44 @@ const freshenSuggestions = (
   });
 };
 
+/** Tracker states that end a process; saved next steps for these apps are hidden. */
+const CLOSED_TRACKER = new Set(["rejected", "closed", "lapsed", "skip"]);
+/** Next steps tied to a moment; once the rules stop producing them, the saved copy is stale. */
+const TIME_BOUND_KINDS = new Set<AgentCandidate["kind"]>(["thank_you", "interview_prep"]);
+
+/**
+ * Saved suggestions outlive the run that wrote them. Hide ones whose application has since
+ * closed (rejected, lapsed, skipped), and time-bound ones the live rules no longer produce.
+ */
+export const dropStaleSuggestions = (
+  suggestions: AgentSuggestion[],
+  apps: GmailApplication[] | null,
+  live: AgentCandidate[] | null,
+): AgentSuggestion[] => {
+  if (!apps) return suggestions;
+  const closed = new Set(
+    apps
+      .filter((a) => a.status === "rejected" || (a.trackerStatus && CLOSED_TRACKER.has(a.trackerStatus)))
+      .map((a) => a.key),
+  );
+  const liveIds = live ? new Set(live.map((c) => c.id)) : null;
+  return suggestions.filter((s) => {
+    if (closed.has(s.appKey)) return false;
+    if (liveIds && TIME_BOUND_KINDS.has(s.kind) && !liveIds.has(s.id)) return false;
+    return true;
+  });
+};
+
 export const getAgentPanel = async () => {
   const now = new Date();
   let live: AgentCandidate[] = [];
+  let apps: GmailApplication[] | null = null;
+  let liveComputed = false;
   try {
+    apps = await defaultDeps.loadApps();
     if (env.agentEnabled) {
-      live = gatherCandidates(await defaultDeps.loadApps(), now.getTime());
+      live = gatherCandidates(apps, now.getTime());
+      liveComputed = true;
       const urgent = live.filter((c) => URGENT_KINDS.has(c.kind));
       if (urgent.length > 0) {
         const existing = await defaultDeps.byIds(urgent.map((c) => c.id));
@@ -316,7 +348,7 @@ export const getAgentPanel = async () => {
   return {
     enabled: env.agentEnabled,
     canCreateDrafts: gmail.canCreateDrafts,
-    suggestions: freshenSuggestions(suggestions, live, now),
+    suggestions: freshenSuggestions(dropStaleSuggestions(suggestions, apps, liveComputed ? live : null), live, now),
     lastRun: meta.lastRun ?? null,
     budget: { monthlyUsd: budget.monthlyUsd, spentThisMonthUsd: budget.spentThisMonthUsd },
   };

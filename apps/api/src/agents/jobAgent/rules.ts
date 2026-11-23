@@ -11,6 +11,7 @@ import {
   detectStrictFinanceEmployerContext,
   detectTraditionalEmployerContextStrict,
   textImpliesNycMetroOrCommutableNj,
+  locationLineNamesPlace,
 } from '../../lib/employerLocationSignals.js';
 import {
   analyzeCoreLanguageRequirement,
@@ -281,9 +282,14 @@ export const evaluateRules = (
     /\b(preferred|preference|flexible|open to remote|remote (?:ok|considered|possible|friendly))\b/i.test(
       job.location ?? '',
     ) || /\b(?:based in|located in|location)\b[^.\n]{0,80}\b(?:preferred|flexible)\b/i.test(job.rawText ?? '');
+  // The LLM sometimes fills a non-commutable location from the company HQ on the
+  // listing card. Only gate when the posting itself names a place.
+  const postingNamesWorkPlace =
+    locationLineNamesPlace(job.location) || primaryNonNycMetroInLocationLine;
   const locationMismatch =
     (job.remoteType === 'onsite' || job.remoteType === 'hybrid') &&
     job.locationIsCommutable === false &&
+    postingNamesWorkPlace &&
     !nycOrNjViableInText &&
     !locationIsPreference;
 

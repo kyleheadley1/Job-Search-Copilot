@@ -1344,6 +1344,11 @@ function DashboardView({ variant }: { variant: "live" | "demo" }) {
           kind: "error",
           text: `Gmail's per-minute limit was hit; ${result.deferred ?? 0} email(s) will be picked up on the next sync. Wait a minute and sync again to finish now.`,
         });
+      } else if (result.llmCreditsExhausted) {
+        setNotice({
+          kind: "error",
+          text: "OpenAI credits exhausted. Add credits to your OpenAI account, then sync again.",
+        });
       } else if (result.llmFailures > 0) {
         setNotice({
           kind: "error",

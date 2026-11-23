@@ -17,6 +17,21 @@ export const textImpliesNycMetroOrCommutableNj = (text: string): boolean => {
   );
 };
 
+/**
+ * True when a job's location line names an actual place. Lines like "hybrid team",
+ * "In-person" or "Multiple locations" name a work arrangement, not a city, and must
+ * not drive a non-commutable location gate.
+ */
+export const locationLineNamesPlace = (location: string | null | undefined): boolean => {
+  const stripped = normalizeText(location ?? "")
+    .replace(
+      /\b(hybrid|onsite|on-site|on site|in[-\s]?person|remote|office|offices|team|teams|distributed|flexible|full[-\s]?time|part[-\s]?time|n\/?a|tbd|various|multiple|locations?|work|model)\b/g,
+      " ",
+    )
+    .replace(/[^a-z]/g, "");
+  return stripped.length > 0;
+};
+
 /** Venture-backed / startup context — weakens "traditional employer" heuristics. */
 export const textImpliesVentureBackedStartup = (text: string): boolean => {
   const n = normalizeText(text);
@@ -187,4 +202,30 @@ export const detectTraditionalEmployerContextStrict = (combinedText: string, com
   if (startup && appliedAi && !campusPipeline) return false;
 
   return true;
+};
+
+const escapeRe = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The extracted "employer" is a product or team inside the listing company
+ * (e.g. Stripe's Link team), not a separate client behind a staffing agency.
+ */
+export const employerIsTeamOfListingCompany = (job: {
+  title?: string | null;
+  rawText?: string | null;
+  employerCompanyName?: string | null;
+  listingCompanyName?: string | null;
+}): boolean => {
+  const employer = normalizeText(job.employerCompanyName ?? "").trim();
+  const listing = normalizeText(job.listingCompanyName ?? "").trim();
+  if (!employer || !listing || employer === listing) return false;
+  const raw = normalizeText(job.rawText ?? "");
+  const title = normalizeText(job.title ?? "");
+  const emp = escapeRe(employer);
+  const namedInTitle = new RegExp(`\\b${emp}\\b`).test(title);
+  const namedAsTeam = new RegExp(`\\b${emp}\\s+(?:team|org|organization|engineering|product|group)\\b`).test(raw);
+  const listingIsEmployerInBody = new RegExp(
+    `\\b(?:at|join|of|across)\\s+${escapeRe(listing)}\\b|\\b${escapeRe(listing)}\\s+(?:products?|engineering|team)\\b`,
+  ).test(raw);
+  return (namedInTitle || namedAsTeam) && listingIsEmployerInBody;
 };

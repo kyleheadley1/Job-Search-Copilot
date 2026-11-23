@@ -406,9 +406,9 @@ function RevisionPanel({
           className="btn-secondary"
           disabled={busy || Boolean(approved) || proposedList.length > 0}
           onClick={() => onPropose()}
-          title="Replays stored LLM categories with current years/seniority/stack rules. Does not call the paid scorer."
+          title="Reruns the saved job description through the current scoring rules (location, hard gates, penalties, role type, years, seniority, stack). Does not call the paid scorer. You approve the result before it shows."
         >
-          {busy ? "Working…" : "Propose deterministic correction"}
+          {busy ? "Working…" : "Rescore with current rules"}
         </button>
         {proposedList.map((revision) =>
           revision.method === "human_correction" ? null : (

@@ -221,6 +221,7 @@ describe("MCP tool discovery", () => {
       "list_scored_applications_for_audit",
       "get_scoring_audit_context",
       "propose_scoring_correction",
+      "rescore_application",
     ]);
     const server = createMcpServer(deps());
     for (const name of MCP_TOOL_NAMES) {

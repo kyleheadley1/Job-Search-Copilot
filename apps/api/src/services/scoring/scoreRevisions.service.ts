@@ -247,15 +247,41 @@ export const assertReplayMatchesRevision = (revision: ScoreRevision, replay: Sto
   }
 };
 
+const hardGateNote = (original: ScoreRevisionSnapshot, corrected: ScoreRevisionSnapshot): string => {
+  const before = original.hardGates ?? [];
+  const after = corrected.hardGates ?? [];
+  const removed = before.filter((g) => !after.includes(g));
+  const added = after.filter((g) => !before.includes(g));
+  const parts: string[] = [];
+  if (removed.length) parts.push(`Hard gate no longer fires: ${removed.join("; ")}`);
+  if (added.length) parts.push(`New hard gate: ${added.join("; ")}`);
+  return parts.join(". ");
+};
+
 export const proposeDeterministicRevision = async (params: {
   applicationKey: string;
   allowRoleLaneChange?: boolean;
   reason?: string;
   via?: ScoreRevisionProvenance["via"];
+  actor?: ScoreRevisionProvenance["actor"];
   resumeContexts?: ResumeContextSet;
 }): Promise<ScoreRevision> => {
   const evaluation = await evaluationsRepository.findByKey(params.applicationKey);
   if (!evaluation) throw new ScoreRevisionError("NOT_FOUND", `No evaluation for ${params.applicationKey}`);
+  const fingerprint = evaluationFingerprint(evaluation);
+  const existing = await scoreRevisionsRepository.listByApplicationKey(evaluation.key);
+  const duplicate = existing.find(
+    (row) =>
+      row.status === "proposed" &&
+      row.method === "deterministic_replay" &&
+      row.evaluationFingerprint === fingerprint,
+  );
+  if (duplicate) {
+    throw new ScoreRevisionError(
+      "DUPLICATE_PROPOSAL",
+      `A rescore proposal already exists for this application (${duplicate.revisionId}). Approve or roll it back in the dashboard.`,
+    );
+  }
   const replay = await replayStoredEvaluation({ evaluation, resumeContexts: params.resumeContexts });
   if (replay.inputChanges.some((c) => c.id === "roleLane") && !params.allowRoleLaneChange) {
     throw new ScoreRevisionError(
@@ -282,16 +308,20 @@ export const proposeDeterministicRevision = async (params: {
     inputsChanged: [...new Set(replay.inputChanges.map((c) => c.id))],
     inputChanges: replay.inputChanges,
     evidence: evidenceFor(replay.extracted, replay.inputChanges),
-    explanation:
+    explanation: [
       params.reason?.trim() ||
-      `Deterministic replay of stored LLM categories with current years/seniority/stack/lane rules. ${replay.inputChanges
-        .map((c) => c.id)
-        .join(", ") || "score seal only"}.`,
+        `Deterministic replay of stored LLM categories with current scoring rules. ${replay.inputChanges
+          .map((c) => c.id)
+          .join(", ") || "rules-only change"}.`,
+      hardGateNote(replay.original, replay.corrected),
+    ]
+      .filter(Boolean)
+      .join(" "),
     recommendationTierChanged: replay.original.recommendation !== replay.corrected.recommendation,
     original: replay.original,
     corrected: replay.corrected,
     createdAt: new Date().toISOString(),
-    createdBy: provenance(params.via ?? "api", params.reason),
+    createdBy: provenance(params.via ?? "api", params.reason, params.actor ?? "user"),
   };
   await scoreRevisionsRepository.insert(revision);
   return revision;

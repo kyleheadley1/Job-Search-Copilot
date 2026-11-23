@@ -312,15 +312,66 @@ export type UnconfirmedProspect = {
 
 export type ListUnconfirmedInput = { minAgeDays?: number; maxAgeDays?: number; includeApplied?: boolean };
 
+const companyWords = (name: string): string[] =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+/**
+ * Same employer under a different name: "Abnormal Security" vs "Abnormal AI" (shared
+ * distinctive first word), or "STLabs" vs "Standard Template Labs" (initials + last word).
+ */
+export const looseCompanyMatch = (a: string, b: string): boolean => {
+  if (normalizeCompany(a) === normalizeCompany(b)) return true;
+  const wa = companyWords(a);
+  const wb = companyWords(b);
+  if (!wa.length || !wb.length) return false;
+  if (wa[0] === wb[0] && wa[0]!.length >= 4) return true;
+  const acronym = (words: string[]) =>
+    words.length >= 2 ? words.slice(0, -1).map((w) => w[0]).join("") + words[words.length - 1] : null;
+  const compact = (words: string[]) => words.join("");
+  return acronym(wa) === compact(wb) || acronym(wb) === compact(wa);
+};
+
+/**
+ * A question-needing prospect the user has effectively answered elsewhere: a tracker row
+ * for the same role, or a Gmail application at the same (possibly differently named) company
+ * with a similar title.
+ */
+const resolvedElsewhere = (
+  prospect: JobProspect,
+  apps: GmailApplication[],
+  trackerJobs: JobRecord[],
+  possibleKey: string | undefined,
+): boolean => {
+  if (possibleKey) return true;
+  if (trackerJobs.length && matchTrackerJob({ company: prospect.company, role: prospect.title }, trackerJobs)) {
+    return true;
+  }
+  return apps.some(
+    (app) =>
+      looseCompanyMatch(app.company, prospect.company) &&
+      Boolean(app.role) &&
+      roleSimilarity(app.role!, prospect.title) >= 0.6,
+  );
+};
+
 export const listUnconfirmedProspects = async (
   input: ListUnconfirmedInput,
-  deps: Pick<ProspectApplicationDeps, "findAll" | "getApplications" | "now">,
+  deps: Pick<ProspectApplicationDeps, "findAll" | "getApplications" | "now"> &
+    Partial<Pick<ProspectApplicationDeps, "getTrackerJobs">>,
 ): Promise<{ total: number; needsAnswer: number; appliedNoEmail: number; prospects: UnconfirmedProspect[]; note: string }> => {
   const minAge = input.minAgeDays ?? UNCONFIRMED_MIN_AGE_DAYS;
   const maxAge = input.maxAgeDays ?? UNCONFIRMED_MAX_AGE_DAYS;
   const includeApplied = input.includeApplied ?? true;
   const now = deps.now().getTime();
-  const [rows, apps] = await Promise.all([deps.findAll(), deps.getApplications(PROSPECT_MATCH_LOOKBACK_DAYS)]);
+  const [rows, apps, trackerJobs] = await Promise.all([
+    deps.findAll(),
+    deps.getApplications(PROSPECT_MATCH_LOOKBACK_DAYS),
+    deps.getTrackerJobs ? deps.getTrackerJobs().catch(() => [] as JobRecord[]) : Promise.resolve([] as JobRecord[]),
+  ]);
 
   const candidates = rows.filter((p) => {
     if (p.status !== "open" || p.notApplied) return false;
@@ -333,6 +384,8 @@ export const listUnconfirmedProspects = async (
   for (const p of candidates) {
     const email = emailLinkage(p, apps);
     if (email.confirmed) continue;
+    // Only unanswered prospects are hidden this way; "applied, no email" rows stay visible on request.
+    if (!p.appliedAt && resolvedElsewhere(p, apps, trackerJobs, email.possibleKey)) continue;
     const groupKey = `${p.companyKey}::${normTitle(p.title)}`;
     const existing = byPosting.get(groupKey);
     if (existing) {

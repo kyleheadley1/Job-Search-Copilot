@@ -91,6 +91,21 @@ export type StructuredCallResult<T> = {
   diagnostics: StructuredCallDiagnostics;
 };
 
+/** OpenAI billing/quota failures — retries will not help until credits are added. */
+export const isOpenAiCreditsExhausted = (diagnostics: StructuredCallDiagnostics): boolean => {
+  const blob = [diagnostics.errorCode, diagnostics.errorType, diagnostics.errorMessage]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return (
+    diagnostics.errorCode === "insufficient_quota" ||
+    diagnostics.errorCode === "credit_balance_exhausted" ||
+    blob.includes("insufficient_quota") ||
+    blob.includes("credit_balance_exhausted") ||
+    blob.includes("exceeded your current quota")
+  );
+};
+
 const diag = (partial: StructuredCallDiagnostics): StructuredCallDiagnostics => ({ ...partial });
 
 export class ResponsesClient {

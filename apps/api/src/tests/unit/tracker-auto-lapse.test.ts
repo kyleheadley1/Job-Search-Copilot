@@ -75,4 +75,42 @@ describe("applyAutomaticTrackerUpdates", () => {
     expect(result).toEqual({ lapsed: 0, revived: 0 });
     expect(updateStatus).not.toHaveBeenCalled();
   });
+
+  it("does not revive a silent lapsed row that would immediately re-lapse", async () => {
+    const updateStatus = vi.fn(async () => ({}));
+    const result = await applyAutomaticTrackerUpdates(
+      [
+        app({
+          status: "interviewing",
+          furthestStage: "interviewing",
+          trackerStatus: "lapsed",
+          suggestedStatus: "interviewing",
+          lastUpdateAt: daysAgo(40),
+        }),
+      ],
+      { updateStatus },
+      NOW,
+    );
+    expect(result).toEqual({ lapsed: 0, revived: 0 });
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it("still revives a lapsed row when Gmail shows a terminal outcome", async () => {
+    const updateStatus = vi.fn(async () => ({}));
+    const result = await applyAutomaticTrackerUpdates(
+      [
+        app({
+          status: "rejected",
+          furthestStage: "rejected",
+          trackerStatus: "lapsed",
+          suggestedStatus: "rejected",
+          lastUpdateAt: daysAgo(40),
+        }),
+      ],
+      { updateStatus },
+      NOW,
+    );
+    expect(result).toEqual({ lapsed: 0, revived: 1 });
+    expect(updateStatus).toHaveBeenCalledWith("job-1", "rejected", expect.stringContaining("From Gmail:"));
+  });
 });
