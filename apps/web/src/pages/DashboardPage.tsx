@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { windowCounts } from "../lib/windowCounts";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import {
@@ -194,15 +195,13 @@ const fitTooltip = (evaluation: EvaluationSummary): string => {
 };
 
 /** Got at least one interview, whatever happened after. */
-const reachedInterview = (app: GmailApplication) =>
-  (app.interviewRounds?.length ?? 0) > 0 || app.furthestStage === "interviewing" || app.furthestStage === "offer";
 
 const STATUS_CARD_HINT: Record<ApplicationStatus, string> = {
-  applied: "Applications in this window (the denominator for the other cards)",
+  applied: "Applications submitted in this window (the denominator for the other cards)",
   assessment: "Latest step is an assessment",
   interviewing:
     "Applications that reached at least one interview. One per application; later rounds don't add.",
-  rejected: "Rejected at any stage",
+  rejected: "Applications submitted in this window that were rejected. The smaller number counts every rejection received in the window.",
   offer: "Received an offer",
 };
 
@@ -1066,7 +1065,11 @@ function ReviewPanel({
     !app.role &&
     Boolean(onSplit) &&
     candidates.length >= 2 &&
-    app.emails.filter((e) => e.eventType === "applied" && !/security code/i.test(e.subject)).length >= 2;
+    app.emails.filter(
+      (e) =>
+        e.eventType === "applied" &&
+        !/\b(?:security\s+codes?|verification\s+codes?|(?:sign[-\s]?in|log[-\s]?in|magic)\s+links?)\b/i.test(e.subject),
+    ).length >= 2;
 
   const run = async (id: string, action: () => Promise<{ evaluation: EvaluationSummary }>) => {
     setBusy(id);
@@ -1523,15 +1526,8 @@ function DashboardView({ variant }: { variant: "live" | "demo" }) {
     if (!isDemo) void loadApplications().catch(() => null);
   };
 
-  const counts = STATUS_ORDER.map((s) => ({
-    status: s,
-    count:
-      s === "applied"
-        ? applications.length
-        : s === "interviewing"
-          ? applications.filter(reachedInterview).length
-          : applications.filter((a) => a.status === s).length,
-  }));
+  const windowStats = windowCounts(applications, windowDays);
+  const counts = STATUS_ORDER.map((s) => ({ status: s, count: windowStats.counts[s] }));
   const activeInterviews = applications.filter((a) => a.activelyInterviewing);
 
   const openJdReview = (key: string) => {
@@ -1693,6 +1689,11 @@ function DashboardView({ variant }: { variant: "live" | "demo" }) {
               <div key={s} className="card" title={STATUS_CARD_HINT[s]}>
                 <div className="muted">{STATUS_LABEL[s]}</div>
                 <div className="statNumber">{count}</div>
+                {s === "rejected" && (
+                  <div className="muted smallText" title="Every rejection that arrived in this window, including for applications submitted earlier">
+                    {windowStats.rejectionsReceived} received in window
+                  </div>
+                )}
               </div>
             ))}
           </div>

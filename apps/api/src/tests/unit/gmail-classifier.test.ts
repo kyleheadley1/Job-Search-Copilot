@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildPlatformSearchQuery, buildSearchQuery, prefilterEmail } from "../../services/gmail/gmailClassifier.js";
+import {
+  buildPlatformSearchQuery,
+  buildSearchQuery,
+  isApplicationAuthEmail,
+  prefilterEmail,
+} from "../../services/gmail/gmailClassifier.js";
 import {
   decodeBase64Url,
   extractBodyText,
@@ -120,6 +125,42 @@ describe("prefilterEmail", () => {
     expect(
       prefilterEmail(email({ from: "friend@gmail.com", subject: "Dinner Friday?", body: "Want to grab food?" })),
     ).toEqual({ keep: false, reason: "no_application_signal" });
+  });
+
+  it("drops security-code and sign-in-link mail (not proof of a submitted application)", () => {
+    expect(
+      prefilterEmail(
+        email({
+          from: "Stripe <no-reply@us.greenhouse-mail.io>",
+          subject: "Security code for your application to Stripe",
+          body: "Your security code is 123456.",
+        }),
+      ),
+    ).toEqual({ keep: false, reason: "application_auth_not_confirmation" });
+    expect(
+      prefilterEmail(
+        email({
+          from: "Brim <no-reply@ashbyhq.com>",
+          subject: "Sign-in link for your application at Brim",
+          body: "Use this link to continue your application.",
+        }),
+      ),
+    ).toEqual({ keep: false, reason: "application_auth_not_confirmation" });
+    expect(
+      prefilterEmail(
+        email({
+          from: "careers@stripe.com",
+          subject: "Thanks for applying to Stripe!",
+          body: "We received your application for Software Engineer, Experimental Projects.",
+        }),
+      ).keep,
+    ).toBe(true);
+  });
+
+  it("recognizes application-auth subjects", () => {
+    expect(isApplicationAuthEmail(email({ subject: "Security code for your application to Stripe" }))).toBe(true);
+    expect(isApplicationAuthEmail(email({ subject: "Sign-in link for your application at Brim" }))).toBe(true);
+    expect(isApplicationAuthEmail(email({ subject: "Thanks for applying to Stripe!" }))).toBe(false);
   });
 
   it("keeps calendar invites from company domains but not from personal addresses", () => {

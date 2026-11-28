@@ -63,6 +63,17 @@ const APPLICATION_PHRASE_RE =
 const NOT_APPLICATION_RE =
   /\b(jobs? (?:you may be|you might be) interested in|new jobs? (?:for you|matching|near)|job alert|jobs? recommended for you|recommended jobs|top job picks|is hiring\b|are hiring\b|similar jobs|job matches|weekly digest|daily digest|newsletter|webinar|unsubscribe from (?:job )?alerts|people (?:also )?viewed|who viewed your profile|connection request|endorse)\b/i;
 
+/**
+ * ATS auth mail (OTP / magic link) often says "your application" but only proves the candidate
+ * started a form — not that they submitted. Thank-you / received confirmations are the applied signal.
+ */
+export const APPLICATION_AUTH_RE =
+  /\b(?:security\s+codes?|verification\s+codes?|one[-\s]?time\s+(?:pass)?codes?|(?:sign[-\s]?in|log[-\s]?in|magic)\s+links?)\b/i;
+
+export const isApplicationAuthEmail = (
+  email: Pick<ParsedEmail, "subject" | "snippet" | "body">,
+): boolean => APPLICATION_AUTH_RE.test(`${email.subject}\n${email.snippet}\n${email.body.slice(0, 500)}`);
+
 /** Bump when the prefilter keeps more mail, so previously dropped messages are re-checked. */
 export const PREFILTER_VERSION = 9;
 
@@ -83,6 +94,9 @@ export type PrefilterResult = { keep: boolean; reason: string };
 export const prefilterEmail = (email: Pick<ParsedEmail, "from" | "subject" | "snippet" | "body">): PrefilterResult => {
   const headline = `${email.subject}\n${email.snippet}`;
   const text = `${headline}\n${email.body.slice(0, 1500)}`;
+  if (isApplicationAuthEmail(email)) {
+    return { keep: false, reason: "application_auth_not_confirmation" };
+  }
   const phrase = APPLICATION_PHRASE_RE.test(text);
   if (NOT_APPLICATION_RE.test(headline) && !APPLICATION_PHRASE_RE.test(headline)) {
     return { keep: false, reason: "job_alert_or_newsletter" };
@@ -122,7 +136,7 @@ Return JSON only:
 }
 
 eventType rules:
-- applied: application received / submitted confirmation
+- applied: application received / submitted confirmation only (e.g. "thank you for applying", "we received your application", "your application was sent"). Security codes, verification codes, and sign-in / login / magic links are NOT applied — they only mean the candidate opened or continued a form. Those are not application emails at all.
 - rejected: process ended without an offer — not moving forward, position filled, decided on other candidates, hiring paused / put on hold / frozen, role cancelled or closed, or "we'll reach out if it reopens". This includes polite pauses after a good interview; it is not limited to personal rejection
 - interview: invitation to schedule or confirmation of an interview / phone screen / recruiter call
 - assessment: coding challenge, take-home, online assessment, HackerRank / CodeSignal
@@ -145,6 +159,10 @@ export const classifyEmailWithLlm = async (email: ParsedEmail): Promise<{
   llmSucceeded: boolean;
   creditsExhausted: boolean;
 }> => {
+  if (isApplicationAuthEmail(email)) {
+    return { classification: { ...NOT_APPLICATION }, llmSucceeded: true, creditsExhausted: false };
+  }
+
   const userPrompt = [
     `From: ${email.from}`,
     `Subject: ${email.subject}`,

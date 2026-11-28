@@ -1,6 +1,6 @@
 import { getDb } from "../../config/mongo.js";
 import type { ActionRequest } from "./actionRequest.js";
-import type { EmailClassification } from "./gmailClassifier.js";
+import { APPLICATION_AUTH_RE, type EmailClassification } from "./gmailClassifier.js";
 import type { InterviewDetail } from "./interviewRounds.js";
 
 /** Per-message classification cache. Full email bodies are never stored. */
@@ -191,5 +191,25 @@ export const gmailMessagesRepository = {
         },
       },
     );
+  },
+
+  /**
+   * Previously classified auth mail (OTP / sign-in link) that should not create an application row.
+   * Subjects only — enough for Greenhouse/Stripe/Brim patterns.
+   */
+  async listMisclassifiedApplicationAuthIds(limit: number): Promise<string[]> {
+    const col = await this.collection();
+    const docs = await col
+      .find(
+        {
+          "classification.isApplicationEmail": true,
+          subject: APPLICATION_AUTH_RE,
+        },
+        { projection: { _id: 1 } },
+      )
+      .sort({ date: -1 })
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => d._id);
   },
 };

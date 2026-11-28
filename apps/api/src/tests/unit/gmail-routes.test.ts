@@ -95,6 +95,8 @@ vi.mock("../../services/gmail/gmailMessages.repository.js", () => ({
         .map((m) => m.id),
     ),
     listIdsMissingAction: vi.fn(async () => []),
+    listMisclassifiedApplicationAuthIds: vi.fn(async () => []),
+    setNotApplicationEmail: vi.fn(async () => undefined),
     setAction: vi.fn(async () => undefined),
     listOpenActionMessages: vi.fn(async () => []),
     setActionReplied: vi.fn(async () => undefined),

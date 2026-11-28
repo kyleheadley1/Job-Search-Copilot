@@ -248,7 +248,7 @@ const isNonTitleRole = (role: string): boolean => isStageNameRole(role) || isPro
 /** True when a title is only generic engineering words ("Software Engineer") with no specialty. */
 export const isGenericRole = (role: string): boolean => [...matchTokens(role)].every((t) => GENERIC_ROLE_TOKENS.has(t));
 
-const groupMessages = (messages: StoredGmailMessage[]): Group[] => {
+const groupMessages = (messages: StoredGmailMessage[], prospects: SavedPosting[] = []): Group[] => {
   const byCompany = new Map<string, CompanyBucket>();
   const genericRoled: Array<{ bucket: CompanyBucket; companyKey: string; m: StoredGmailMessage }> = [];
   for (const m of messages) {
@@ -318,7 +318,129 @@ const groupMessages = (messages: StoredGmailMessage[]): Group[] => {
       groups.push(g);
     }
   }
-  return groups;
+  return splitByPostingAppliedAround(splitReapplications(groups), prospects);
+};
+
+/** A job description the user saved, with when they said they applied (or saved it). */
+export type SavedPosting = {
+  company: string;
+  title: string;
+  /** YYYY-MM-DD the user marked applied, if any. */
+  appliedAt?: string;
+  createdAt: string;
+  notApplied?: boolean;
+};
+
+/** A saved posting counts as "around" an email when its applied/saved date is this close. */
+const POSTING_MATCH_DAYS = 2;
+
+const postingDateMs = (p: SavedPosting): number =>
+  p.appliedAt ? Date.parse(`${p.appliedAt}T12:00:00.000Z`) : Date.parse(p.createdAt);
+
+/**
+ * Untitled confirmations ("Thank you for applying to Mercury") can't say which opening they are.
+ * When a later one arrives within a couple of days of a saved posting at the same company whose
+ * title differs from the existing application's role, it's a new application for that posting:
+ * split it (and what follows) into its own group under the posting's title.
+ * Only later confirmations are moved; the group's first application keeps its key.
+ */
+const splitByPostingAppliedAround = (groups: Group[], postings: SavedPosting[]): Group[] => {
+  const usable = postings.filter((p) => !p.notApplied && p.title.trim() && !isNonTitleRole(p.title));
+  if (usable.length === 0) return groups;
+  const out: Group[] = [];
+  const keyOf = (g: Group) => `${g.companyKey}::${g.role ? roleTokens(g.role).join(" ") : ""}`;
+  const taken = new Set(groups.map(keyOf));
+  for (const g of groups) {
+    const sorted = [...g.messages].sort((a, b) => a.date.localeCompare(b.date));
+    const firstAppliedIdx = sorted.findIndex((m) => m.classification?.eventType === "applied");
+    let splitIdx = -1;
+    let posting: SavedPosting | undefined;
+    for (let i = firstAppliedIdx + 1; firstAppliedIdx >= 0 && i < sorted.length; i += 1) {
+      const m = sorted[i]!;
+      if (m.classification?.eventType !== "applied" || !isWeakRole(m.classification?.role)) continue;
+      const at = Date.parse(m.date);
+      // A second confirmation close to the first is a re-send of the same application.
+      if (at - Date.parse(sorted[firstAppliedIdx]!.date) <= SAME_APPLICATION_DAYS * DAY_MS) continue;
+      const match = usable.find(
+        (p) =>
+          normalizeCompany(p.company) === g.companyKey &&
+          Math.abs(postingDateMs(p) - at) <= POSTING_MATCH_DAYS * DAY_MS &&
+          (!g.role || roleSimilarity(g.role, p.title) < ROLE_MATCH_THRESHOLD),
+      );
+      if (match) {
+        splitIdx = i;
+        posting = match;
+        break;
+      }
+    }
+    if (splitIdx < 0 || !posting) {
+      out.push(g);
+      continue;
+    }
+    const newGroup: Group = { companyKey: g.companyKey, company: g.company, role: posting.title, messages: sorted.slice(splitIdx) };
+    if (taken.has(keyOf(newGroup))) {
+      out.push(g);
+      continue;
+    }
+    taken.add(keyOf(newGroup));
+    out.push({ ...g, messages: sorted.slice(0, splitIdx) }, newGroup);
+  }
+  return out;
+};
+
+const isWeakRole = (role: string | null | undefined): boolean =>
+  !role || isNonTitleRole(role) || isGenericRole(role);
+
+/**
+ * A new "thanks for applying" that arrives after an application was rejected, and that names
+ * no specific role (or only a generic one like "Software Engineer"), is a new application, not
+ * a revival of the rejected one. Split it, and everything after it, into its own group.
+ * A later confirmation that repeats the same specific title stays put: that may be a re-send.
+ */
+const splitReapplications = (groups: Group[]): Group[] => {
+  const out: Group[] = [];
+  const byKey = new Map<string, Group>();
+  const keyOf = (g: Group) => `${g.companyKey}::${g.role ? roleTokens(g.role).join(" ") : ""}`;
+  const add = (g: Group) => {
+    const existing = byKey.get(keyOf(g));
+    if (existing && existing !== g) {
+      existing.messages.push(...g.messages);
+      return;
+    }
+    byKey.set(keyOf(g), g);
+    out.push(g);
+  };
+  for (const g of groups) {
+    const sorted = [...g.messages].sort((a, b) => a.date.localeCompare(b.date));
+    const rejectedIdx = sorted.findIndex((m) => m.classification?.eventType === "rejected");
+    const reapplyIdx =
+      rejectedIdx < 0
+        ? -1
+        : sorted.findIndex(
+            (m, i) =>
+              i > rejectedIdx &&
+              m.classification?.eventType === "applied" &&
+              m.date > sorted[rejectedIdx]!.date &&
+              (isWeakRole(m.classification?.role) ||
+                (g.role != null && roleSimilarity(g.role, m.classification!.role!) < ROLE_MATCH_THRESHOLD)),
+          );
+    if (reapplyIdx < 0) {
+      add(g);
+      continue;
+    }
+    const later = sorted.slice(reapplyIdx);
+    const laterIds = new Set(later.map((m) => m.id));
+    const kept = g.messages.filter((m) => !laterIds.has(m.id));
+    const newRole = later[0]!.classification?.role ?? null;
+    add({ ...g, messages: kept });
+    add({
+      companyKey: g.companyKey,
+      company: g.company,
+      role: newRole && !isNonTitleRole(newRole) ? newRole : null,
+      messages: later,
+    });
+  }
+  return out;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -366,6 +488,19 @@ export const pendingAction = (
   };
 };
 
+/**
+ * An application still open (never rejected) that gets a fresh "thanks for applying" much later
+ * was applied to again. Show the most recent applied date so the row reflects the current attempt.
+ * Confirmations within SAME_APPLICATION_DAYS of the first are treated as re-sends of the same one.
+ */
+const currentAppliedAt = (sorted: StoredGmailMessage[], firstApplied: StoredGmailMessage | undefined): string => {
+  if (!firstApplied) return sorted[0]!.date;
+  const applied = sorted.filter((m) => m.classification!.eventType === "applied");
+  const latest = applied[applied.length - 1]!;
+  const gapMs = Date.parse(latest.date) - Date.parse(firstApplied.date);
+  return gapMs > SAME_APPLICATION_DAYS * DAY_MS ? latest.date : firstApplied.date;
+};
+
 const toApplication = (
   group: Group,
   now: number,
@@ -393,7 +528,7 @@ const toApplication = (
     key: `${group.companyKey}::${group.role ? roleTokens(group.role).join(" ") : ""}`,
     company: group.company,
     role: group.role,
-    appliedAt: (firstApplied ?? sorted[0]!).date,
+    appliedAt: currentAppliedAt(sorted, firstApplied),
     appliedAtKnown: Boolean(firstApplied),
     appliedAtSource: firstApplied ? "email" : "estimated",
     status,
@@ -575,8 +710,9 @@ export const buildApplications = (
   messages: StoredGmailMessage[],
   trackerJobs: JobRecord[],
   now = Date.now(),
+  postings: SavedPosting[] = [],
 ): GmailApplication[] =>
-  groupMessages(messages)
+  groupMessages(messages, postings)
     .map((group) => {
       const app = toApplication(group, now);
       const match = matchTrackerJob(app, trackerJobs);
@@ -698,11 +834,28 @@ export const getInterviewPanel = async (): Promise<{ upcoming: UpcomingInterview
 export const getUpcomingInterviews = async (): Promise<UpcomingInterview[]> =>
   (await getInterviewPanel()).upcoming;
 
+/** Saved job descriptions, used only to tell apart untitled confirmations. Never fails the page. */
+const loadSavedPostings = async (): Promise<SavedPosting[]> => {
+  try {
+    const { jobProspectsRepository } = await import("./jdRecovery/jobProspects.repository.js");
+    return (await jobProspectsRepository.findAll()).map((p) => ({
+      company: p.company,
+      title: p.title,
+      appliedAt: p.appliedAt,
+      createdAt: p.createdAt,
+      notApplied: p.notApplied,
+    }));
+  } catch {
+    return [];
+  }
+};
+
 export const getGmailApplications = async (days: number): Promise<GmailApplication[]> => {
   const identitySince = new Date(Date.now() - APPLICATION_IDENTITY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  const [messages, jobs] = await Promise.all([
+  const [messages, jobs, postings] = await Promise.all([
     gmailMessagesRepository.listApplicationMessagesSince(identitySince),
     jobsRepository.findAll(),
+    loadSavedPostings(),
   ]);
-  return filterApplicationsByLookback(buildApplications(messages, jobs), days);
+  return filterApplicationsByLookback(buildApplications(messages, jobs, Date.now(), postings), days);
 };

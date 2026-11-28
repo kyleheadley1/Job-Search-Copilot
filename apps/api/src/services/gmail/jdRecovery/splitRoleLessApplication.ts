@@ -5,6 +5,7 @@ import {
   roleTokens,
   type ApplicationEmail,
 } from "../gmailApplications.js";
+import { APPLICATION_AUTH_RE } from "../gmailClassifier.js";
 import { gmailMessagesRepository } from "../gmailMessages.repository.js";
 import { normalizeTitle } from "./titleMatch.js";
 import {
@@ -20,8 +21,6 @@ export class CannotSplitRoleLessError extends Error {
     this.name = "CannotSplitRoleLessError";
   }
 }
-
-const SECURITY_CODE_RE = /\bsecurity code\b/i;
 
 const isActiveCandidate = (candidate: RecoveryCandidate): boolean =>
   Boolean(candidate.title?.trim()) &&
@@ -43,7 +42,7 @@ const distinctCandidates = (candidates: RecoveryCandidate[]): RecoveryCandidate[
 
 export const assignableAppliedEmails = (emails: ApplicationEmail[]): ApplicationEmail[] =>
   [...emails]
-    .filter((email) => email.eventType === "applied" && !SECURITY_CODE_RE.test(email.subject))
+    .filter((email) => email.eventType === "applied" && !APPLICATION_AUTH_RE.test(email.subject))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 
 const applicationKeyFor = (company: string, title: string): string =>
@@ -135,8 +134,8 @@ export const splitRoleLessByCandidates = async (
   }
 
   for (const email of app.emails) {
-    if (SECURITY_CODE_RE.test(email.subject)) {
-      await gmailMessagesRepository.setNotApplicationEmail(email.id, "security_code");
+    if (APPLICATION_AUTH_RE.test(email.subject)) {
+      await gmailMessagesRepository.setNotApplicationEmail(email.id, "application_auth_not_confirmation");
     }
   }
 

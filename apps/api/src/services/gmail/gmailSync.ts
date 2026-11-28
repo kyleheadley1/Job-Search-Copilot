@@ -39,6 +39,18 @@ export type GmailSyncResult = {
 
 const BACKFILL_LIMIT = 100;
 
+/** Strip stored OTP / sign-in-link mail that was wrongly treated as an applied confirmation. */
+const demoteApplicationAuthEmails = async (): Promise<number> => {
+  const ids = await gmailMessagesRepository.listMisclassifiedApplicationAuthIds(BACKFILL_LIMIT);
+  for (const id of ids) {
+    await gmailMessagesRepository.setNotApplicationEmail(id, "application_auth_not_confirmation");
+  }
+  if (ids.length) {
+    logger.info("Demoted application-auth emails (not applied confirmations)", { count: ids.length });
+  }
+  return ids.length;
+};
+
 /** Re-fetch interview emails (any age) whose round details are missing or outdated, and extract them. */
 const backfillInterviewDetails = async (): Promise<number> => {
   const ids = await gmailMessagesRepository.listInterviewIdsMissingDetail(BACKFILL_LIMIT, INTERVIEW_DETAIL_VERSION);
@@ -245,6 +257,7 @@ const processMessages = async (opts: {
 
   result.deferred = todo.length - handled;
   if (!result.rateLimited) {
+    await demoteApplicationAuthEmails();
     result.interviewDetails += await backfillInterviewDetails();
     if (opts.recentFollowUps) {
       await backfillActionRequests();

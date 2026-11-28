@@ -101,6 +101,27 @@ const DISJUNCTIVE_LANGUAGE_CATALOG: Array<{
     claimableIds: ["php"],
     patterns: [/\bphp\b/i],
   },
+  // Core languages that also appear in "any of these languages" lists. Without them, a language
+  // like Rust in "C, C++, C#, Java, JavaScript, Go, Ruby, Rust, or Python" was never recognized as
+  // part of the alternative group, so it survived as a "required" gap even when JavaScript met it.
+  {
+    id: "rust",
+    label: "Rust",
+    claimableIds: ["rust"],
+    patterns: [/\brust\b/i],
+  },
+  {
+    id: "kotlin",
+    label: "Kotlin",
+    claimableIds: ["kotlin"],
+    patterns: [/\bkotlin\b/i],
+  },
+  {
+    id: "swift",
+    label: "Swift",
+    claimableIds: ["swift"],
+    patterns: [/\bswift\b/i],
+  },
 ];
 
 /**
