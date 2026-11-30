@@ -46,6 +46,8 @@ import type {
 } from "../types/gmail";
 import type { JobStatus } from "../types/job";
 
+const DEMO_ONLY_BUILD = import.meta.env.VITE_DEMO_ONLY === "true";
+
 const WINDOW_OPTIONS = [7, 30] as const;
 type WindowDays = (typeof WINDOW_OPTIONS)[number];
 const WINDOW_STORAGE_KEY = "dashboard.windowDays";
@@ -1557,8 +1559,19 @@ function DashboardView({ variant }: { variant: "live" | "demo" }) {
           <strong>Demo snapshot</strong>
           <p className="muted smallText" style={{ margin: 0 }}>
             Fictional candidate ({DEMO_CANDIDATE.name} · {DEMO_CANDIDATE.email}), companies, scores, and next steps.
-            Safe for GitHub and LinkedIn screenshots.{" "}
-            <Link to="/">Back to live dashboard</Link>
+            {DEMO_ONLY_BUILD ? (
+              <>
+                {" "}This public demo is read-only: buttons that would sync Gmail or change data are turned off.{" "}
+                <a href="https://github.com/kyleheadley1/Job-Search-Copilot" target="_blank" rel="noreferrer">
+                  Source on GitHub
+                </a>
+              </>
+            ) : (
+              <>
+                {" "}Safe for GitHub and LinkedIn screenshots.{" "}
+                <Link to="/">Back to live dashboard</Link>
+              </>
+            )}
             {" · "}
             <button type="button" className="linkButton smallText" onClick={() => setHideDemoBanner(true)}>
               Hide this banner
