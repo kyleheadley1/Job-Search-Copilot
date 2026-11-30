@@ -1,5 +1,7 @@
 # Job Search Copilot
 
+**[Live demo](https://kyle-job-copilot.vercel.app)** (fictional data, read-only)
+
 **TypeScript monorepo** · Express API · React + Vite · MongoDB · Chrome MV3 extension · MCP server (stdio) · OpenAI Responses API · about 1,400 Vitest tests
 
 A full-stack job application management platform with MCP-powered AI integrations, persistent workflow orchestration, and evidence-based job description matching.
@@ -20,7 +22,7 @@ Illustrative architecture based on this README, not a complete internal service 
 
 ## Screenshots
 
-Sample UI from a fictional search (placeholder candidate and companies). No live inbox data.
+Sample UI from a fictional search (placeholder candidate and companies). No live inbox data. The same dashboard is clickable in the [live demo](https://kyle-job-copilot.vercel.app).
 
 ### Daily next steps and interviews
 
