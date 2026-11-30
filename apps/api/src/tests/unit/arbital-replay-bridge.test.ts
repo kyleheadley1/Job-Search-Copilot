@@ -15,6 +15,10 @@ import { fixtureToJobRecord, loadCalibrationFixture } from "../fixtures/calibrat
  *    requirement, so the pre-existing backend-stack specialization dock fires (central, 12 + 1 signal).
  *  - "Prior healthcare experience is a plus" no longer sets domainMismatch; the real healthcare-data
  *    responsibilities set healthcareProductEngineering instead (+1 via survivability domain match).
+ *
+ * Nov 30 2026: the Python gap is now charged once (capped stackFit). The specialization dock no
+ * longer stacks on it and functionalOverlap is no longer capped for it: 62 capability + (-7) = 55 / stretch.
+ * TypeScript and React of the three required are claimable, so stretch is the honest tier.
  */
 
 // Synthetic Node/TypeScript-primary resume with no Python claim (mirrors the BASE variant's shape).
@@ -75,10 +79,12 @@ describe("Arbital Health replay bridge (historical 48 → current 36)", () => {
     const { score, recommendation } = replay(arbitalJob());
     const display = score.scoreDisplay!;
     expect(display.hardGates).toEqual([]);
-    expect(display.gapDock).toBe(13);
+    // The Python gap is charged once, through the capped stackFit; the 13-point
+    // specialization dock is not stacked on top of it.
+    expect(display.gapDock).toBe(0);
     expect(display.contractDock ?? 0).toBe(0);
     expect(score.total).toBe(display.capability + display.survAdjustment - display.gapDock);
-    expect(recommendation).toBe("weak");
+    expect(recommendation).toBe("stretch");
   });
 
   it("the dock is tied to the genuine requirement: a Python-as-a-plus variant gets no backend dock", () => {

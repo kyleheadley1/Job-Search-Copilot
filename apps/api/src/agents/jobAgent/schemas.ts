@@ -161,6 +161,7 @@ export const RuleEvaluationSchema = z.object({
   titleResponsibilityMismatch: z.boolean().optional().default(false),
   highOwnershipLowSupport: z.boolean().optional().default(false),
   reinforcedExperienceFloor: z.boolean().optional().default(false),
+  fullTimeExperienceGap: z.boolean().optional().default(false),
   reinforcedExperienceFloorLineCount: z.number().optional(),
   reinforcedExperienceFloorThreshold: z.number().optional(),
   productionInfraOwnershipGap: z.boolean().optional().default(false),

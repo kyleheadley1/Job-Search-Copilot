@@ -354,12 +354,26 @@ export const tagsAtLeastStrength = (
     (t) => strengthRank(t.strength) >= strengthRank(minStrength),
   );
 
+/**
+ * "working from designs in Figma", "implement Figma mockups": the engineer builds from someone
+ * else's designs. That is ordinary frontend work, not a design-tool or portfolio requirement.
+ */
+const CONSUMES_DESIGNS =
+  /\b(?:from|implement\w*|translat\w*|turn\w*|follow\w*|build\w*|bring\w*)\b[^.\n]{0,40}\b(?:designs?|mock-?ups?|mocks|specs?|wireframes?)\b|\bfigma\s+(?:designs?|mock-?ups?|mocks|files|specs?)\b|\bdesigns?\s+(?:in|from)\s+figma\b/i;
+const DESIGN_SKILL_ASK = /\b(portfolio|proficien\w*|skills?\s+in|experience\s+(?:with|in|using)|expert\w*|fluen\w*|strong)\b/i;
+
+export const lineOnlyConsumesDesigns = (line: string): boolean =>
+  CONSUMES_DESIGNS.test(line) && !DESIGN_SKILL_ASK.test(line);
+
 /** True when JD has explicit design-tool / portfolio requirements (not narrative UX prose). */
 export const jdHasExplicitDesignToolRequirement = (job: ExtractedJobData): boolean => {
-  const reqBlob = normalizeText([...(job.requirements ?? [])].join("\n"));
+  const reqLines = ((job as { requirements?: string[] }).requirements ?? []).filter((line: string) => !lineOnlyConsumesDesigns(line));
+  const reqBlob = normalizeText(reqLines.join("\n"));
   if (DESIGN_TOOL_TERMS.test(reqBlob)) return true;
   return tagsAtLeastStrength(job, "REQUIRED").some(
-    (t) => DESIGN_TOOL_TERMS.test(t.term) || /\bdesign\s+portfolio\b/i.test(t.term),
+    (t) =>
+      (DESIGN_TOOL_TERMS.test(t.term) || /\bdesign\s+portfolio\b/i.test(t.term)) &&
+      !(t.sourceQuote && lineOnlyConsumesDesigns(t.sourceQuote)),
   );
 };
 

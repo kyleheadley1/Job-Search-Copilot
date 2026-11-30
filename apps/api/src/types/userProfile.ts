@@ -41,6 +41,11 @@ export type UserProfile = {
    * project work makes a 2-year bar realistic). Falls back to estimatedProfessionalYears.
    */
   screeningYears?: number;
+  /**
+   * Years in formal, full-time (non-contract, non-residency) engineering roles. Weighed only against
+   * JD bars that explicitly require formal/full-time years. Omit when every role counts.
+   */
+  formalFullTimeEngineeringYears?: number;
   /** When false, JD "no sponsorship" / work-auth language is not treated as a gate for this candidate. */
   requiresSponsorship: boolean;
   citizenshipStatus?: {

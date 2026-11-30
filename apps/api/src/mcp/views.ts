@@ -201,6 +201,35 @@ export const toInsightsView = (run: InsightsRun | null) => {
         n: run.goodFit.n,
         rate: intervalView(run.goodFit.rate),
       },
+      // Ranked by value x evidence; older runs stored before ranking have none.
+      ranked: run.ranked ?? [],
+      fastRejection: run.fastRejection
+        ? {
+            days: run.fastRejection.days,
+            k: run.fastRejection.k,
+            n: run.fastRejection.n,
+            rate: intervalView(run.fastRejection.rate),
+            patterns: run.fastRejection.patterns.slice(0, PATTERN_VIEW_MAX).map(patternView),
+          }
+        : null,
+      patterns: (run.patterns ?? []).slice(0, PATTERN_VIEW_MAX).map(patternView),
     },
   };
 };
+
+const PATTERN_VIEW_MAX = 30;
+
+const patternView = (p: InsightsRun["patterns"][number]) => ({
+  feature: p.featureLabel,
+  bucket: p.bucket,
+  k: p.k,
+  n: p.n,
+  expectedIfLikeRest: Math.round(p.n * p.restRate * 10) / 10,
+  expectedSameMonth: p.expectedSameMonth,
+  pSameMonth: p.pSameMonth,
+  rate: p.rate.rate,
+  restRate: p.restRate,
+  p: p.p,
+  verdict: p.verdict,
+  unknownN: p.unknownN,
+});

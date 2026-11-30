@@ -2,7 +2,7 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { logger } from "../lib/logger.js";
-import { getGmailApplications, getInterviewPanel } from "../services/gmail/gmailApplications.js";
+import { getDashboardApplications, getGmailApplications, getInterviewPanel } from "../services/gmail/gmailApplications.js";
 import { gmailMessagesRepository } from "../services/gmail/gmailMessages.repository.js";
 import {
   gmailAuth,
@@ -94,12 +94,20 @@ const ApplicationsQuerySchema = z.object({ days: DaysSchema });
 
 /** Applications with their evaluation summary; refreshes stored outcomes on the way. */
 const applicationsWithEvaluations = async (days: number) => {
-  const [applications, panel] = await Promise.all([getGmailApplications(days), getInterviewPanel()]);
+  const [{ emailApps: applications, trackerOnly }, panel] = await Promise.all([
+    getDashboardApplications(days),
+    getInterviewPanel(),
+  ]);
   const evaluations = await loadEvaluations(applications);
   const revisions = await loadApprovedOverlays(applications.map((a) => a.key));
   const openProspects = await jobProspectsRepository.findOpen().catch(() => []);
+  // Tracker-only rows (no email yet) are display-only: no evaluation, no prospect link, no recovery.
+  const merged = [
+    ...withProspectLinks(withEvaluations(applications, evaluations, revisions), openProspects),
+    ...trackerOnly,
+  ].sort((a, b) => b.lastUpdateAt.localeCompare(a.lastUpdateAt));
   return {
-    applications: withProspectLinks(withEvaluations(applications, evaluations, revisions), openProspects),
+    applications: merged,
     pendingRecovery: pendingApplications(applications, evaluations, true, openProspects).length,
     upcomingInterviews: panel.upcoming,
     actionItems: panel.actions,

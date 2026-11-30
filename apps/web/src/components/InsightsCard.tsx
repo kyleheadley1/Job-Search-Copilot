@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type {
   CoverageCounts,
+  FastRejectionAnalysis,
   InsightsPanel,
   PatternRow,
+  RankedInsight,
   ScreeningAnalysis,
   ScoringAdjustment,
   UnscoredReason,
@@ -189,6 +191,38 @@ function ScreeningSection({ screening }: { screening: ScreeningAnalysis }) {
             </tbody>
           </table>
         </details>
+      )}
+    </section>
+  );
+}
+
+const EVIDENCE_PILL: Record<RankedInsight["evidenceWord"], string> = { strong: "good", moderate: "warn", weak: "" };
+
+/** Traits ordered by how much acting on them would matter, weighted by how much data backs them. */
+function RankedSection({ ranked, fast }: { ranked: RankedInsight[]; fast?: FastRejectionAnalysis }) {
+  return (
+    <section className="stack" style={{ gap: "0.35rem" }}>
+      <strong className="smallText">What's worth acting on</strong>
+      <span className="muted smallText">
+        Ranked by how much each trait would change what you apply to, weighted by how much data backs it. "Expected" is
+        what the trait would show if it behaved like your other applications from the same months, so a trait that only
+        tracks when you applied (an older resume, older email data) doesn't rank.
+        {fast && fast.n > 0
+          ? ` A fast rejection is one within ${fast.days} days of applying (${fast.k} of ${fast.n} with a known response speed), which usually means a filter or a quick recruiter pass.`
+          : ""}
+      </span>
+      {ranked.length === 0 ? (
+        <span className="muted smallText">No trait has enough evidence yet to rank.</span>
+      ) : (
+        <ol className="smallText" style={{ margin: 0, paddingLeft: "1.2rem" }}>
+          {ranked.map((r) => (
+            <li key={`${r.outcome}:${r.feature}:${r.bucket}`}>
+              <strong>{r.featureLabel}</strong> = {r.bucket}:{" "}
+              {r.k} {r.outcome === "callback" ? "callbacks" : "fast rejections"} of {r.n}, about {r.expected} expected{" "}
+              <span className={`pill ${EVIDENCE_PILL[r.evidenceWord]}`}>{r.evidenceWord} evidence</span>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );
@@ -380,6 +414,7 @@ export function InsightsCard({ children, demoPanel }: { children?: ReactNode; de
             </span>
           </div>
 
+          {run.ranked && <RankedSection ranked={run.ranked} fast={run.fastRejection} />}
           <CoverageSection counts={run.counts} />
           {run.screening && <ScreeningSection screening={run.screening} />}
 

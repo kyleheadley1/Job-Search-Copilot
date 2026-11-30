@@ -12,7 +12,7 @@ import {
   screeningSeniority,
   type Feature,
 } from "./features.js";
-import { auc, aucPermutationP, benjaminiHochberg, fisherExact, wilson, type Interval } from "./stats.js";
+import { auc, aucPermutationP, benjaminiHochberg, fisherExact, poissonTwoSided, wilson, type Interval } from "./stats.js";
 
 /** Smallest group compared at all, and the size a pattern needs before it can be called. */
 export const MIN_SHOWN = 8;
@@ -43,6 +43,13 @@ export type PatternRow = {
   verdict: Verdict;
   /** Decided rows that have no value for this feature. */
   unknownN: number;
+  /**
+   * Hits expected in this bucket comparing each application only with others applied the same month,
+   * so a trait that just tracks when you applied (an older resume, older email data) isn't credited.
+   */
+  expectedSameMonth?: number;
+  /** How surprising k is against expectedSameMonth (two-sided). */
+  pSameMonth?: number;
 };
 
 export type ScoreBand = { band: string; k: number; n: number; rate: Interval };
@@ -85,6 +92,45 @@ export type ScreeningAnalysis = {
   bySeniorityAndDegree: ScreeningCross[];
 };
 
+/** Rejected this soon after applying: likely a filter or a quick recruiter pass, not a close look. */
+export const FAST_REJECT_DAYS = 2;
+
+export type InsightOutcome = "callback" | "fast_rejection";
+
+/**
+ * One trait, ranked for what is worth acting on: value (how many postings it touches, how big the
+ * gap is, whether you can act on it) times evidence (how unlikely the gap is by chance alone).
+ * A very meaningful trait with almost no data ranks below a useful one with plenty.
+ */
+export type RankedInsight = {
+  outcome: InsightOutcome;
+  feature: string;
+  featureLabel: string;
+  bucket: string;
+  scorable: boolean;
+  k: number;
+  n: number;
+  /** Hits expected in this bucket if it behaved like the rest. */
+  expected: number;
+  rate: number;
+  restRate: number;
+  direction: "higher" | "lower";
+  value: number;
+  evidence: number;
+  evidenceWord: "strong" | "moderate" | "weak";
+  rank: number;
+  line: string;
+};
+
+export type FastRejectionAnalysis = {
+  days: number;
+  /** Rows with a known speed: confirmed applied date, and either no rejection or a dated one. */
+  k: number;
+  n: number;
+  rate: Interval;
+  patterns: PatternRow[];
+};
+
 export type InsightsAnalysis = {
   generatedAt: string;
   counts: CoverageCounts;
@@ -95,6 +141,8 @@ export type InsightsAnalysis = {
   patterns: PatternRow[];
   goodFit: { k: number; n: number; rate: Interval; patterns: PatternRow[] };
   proposals: ProposedAdjustment[];
+  fastRejection: FastRejectionAnalysis;
+  ranked: RankedInsight[];
   conclusion: Verdict;
   headline: string;
 };
@@ -117,10 +165,40 @@ const verdictFor = (row: Omit<PatternRow, "verdict" | "q">, q: number, baseRate:
   return "no_signal";
 };
 
+/** Calendar month applied; rows without a date share one group. */
+export const monthOf = (r: InsightRow): string => r.appliedAt?.slice(0, 7) ?? "unknown";
+
+const groupBy = <T>(items: T[], key: (t: T) => string): Map<string, T[]> => {
+  const out = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    out.set(k, [...(out.get(k) ?? []), item]);
+  }
+  return out;
+};
+
+export type CompareOptions = {
+  /** Rows that take part in the comparison (default: decided rows). */
+  include?: (r: InsightRow) => boolean;
+  /** What counts as a hit (default: reached a person). */
+  isHit?: (r: InsightRow) => boolean;
+};
+
+const isCallback = (r: InsightRow) => r.outcome === "positive";
+
 /** Every feature bucket vs the rest of the rows that have that feature, with multiple-comparison control. */
-export const comparePatterns = (rows: InsightRow[], features: Feature[] = FEATURES): PatternRow[] => {
-  const decided = rows.filter((r) => r.outcome !== "too_early");
-  const k0 = decided.filter((r) => r.outcome === "positive").length;
+export const comparePatterns = (
+  rows: InsightRow[],
+  features: Feature[] = FEATURES,
+  opts: CompareOptions = {},
+): PatternRow[] => {
+  const isHit = opts.isHit ?? isCallback;
+  const decided = rows.filter(opts.include ?? ((r) => r.outcome !== "too_early"));
+  const k0 = decided.filter(isHit).length;
+  const monthRate = new Map<string, number>();
+  for (const [month, group] of groupBy(decided, monthOf)) {
+    monthRate.set(month, group.filter(isHit).length / group.length);
+  }
   const baseRate = decided.length ? k0 / decided.length : 0;
   const raw: Array<Omit<PatternRow, "verdict" | "q">> = [];
   for (const f of features) {
@@ -130,11 +208,14 @@ export const comparePatterns = (rows: InsightRow[], features: Feature[] = FEATUR
       const inB = tagged.filter((x) => x.values.includes(bucket));
       const rest = tagged.filter((x) => !x.values.includes(bucket));
       if (inB.length < MIN_SHOWN || rest.length < MIN_SHOWN) continue;
-      const k = inB.filter((x) => x.r.outcome === "positive").length;
-      const restK = rest.filter((x) => x.r.outcome === "positive").length;
+      const k = inB.filter((x) => isHit(x.r)).length;
+      const restK = rest.filter((x) => isHit(x.r)).length;
       const rate = wilson(k, inB.length);
       const restRate = restK / rest.length;
+      const expectedSameMonth = inB.reduce((sum, x) => sum + (monthRate.get(monthOf(x.r)) ?? 0), 0);
       raw.push({
+        expectedSameMonth: Math.round(expectedSameMonth * 10) / 10,
+        pSameMonth: poissonTwoSided(k, expectedSameMonth),
         feature: f.key,
         featureLabel: f.label,
         bucket,
@@ -245,6 +326,70 @@ const buildScreening = (rows: InsightRow[]): ScreeningAnalysis => {
 const strongest = (verdicts: Verdict[]): Verdict =>
   verdicts.includes("conclusive") ? "conclusive" : verdicts.includes("suggestive") ? "suggestive" : "no_signal";
 
+/** Speed is known for confirmed applies that were either never rejected or rejected on a dated email. */
+export const hasKnownSpeed = (r: InsightRow): boolean =>
+  r.outcome !== "too_early" &&
+  r.applyEvidence === "confirmed" &&
+  (r.outcome === "positive" || r.rejectedAfterDays != null || !/^Rejected/.test(r.outcomeReason));
+
+export const isFastRejection = (r: InsightRow): boolean =>
+  r.outcome === "negative" && r.rejectedAfterDays != null && r.rejectedAfterDays <= FAST_REJECT_DAYS;
+
+const YES_NO = new Set(["Yes", "No"]);
+const RANKED_MAX = 10;
+const MIN_EVIDENCE = 0.15;
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/** -log10(p) / 2, capped: p 0.01 -> 1, p 0.1 -> 0.5, p 0.32 -> 0.25, p 1 -> 0. */
+export const evidenceFromP = (p: number): number => Math.max(0, Math.min(1, -Math.log10(Math.max(p, 1e-6)) / 2));
+
+const evidenceWord = (e: number): RankedInsight["evidenceWord"] => (e >= 0.7 ? "strong" : e >= 0.4 ? "moderate" : "weak");
+
+export const rankPattern = (p: PatternRow, outcome: InsightOutcome): RankedInsight => {
+  const total = p.n + p.restN;
+  const reach = total ? Math.min(1, p.n / (0.25 * total)) : 0;
+  // Same-month comparison when available, so traits that only track timing don't rank.
+  const expected = round1(p.expectedSameMonth ?? p.n * p.restRate);
+  const effect = Math.abs(p.k - expected) / Math.max(p.k, expected, 1e-9);
+  const value = (p.scorable ? 1 : 0.5) * (0.5 * effect + 0.5 * reach);
+  const evidence = evidenceFromP(p.pSameMonth ?? p.p);
+  const direction = p.k >= expected ? "higher" : "lower";
+  const word = evidenceWord(evidence);
+  const what = outcome === "callback" ? "callbacks" : `rejections within ${FAST_REJECT_DAYS} days`;
+  return {
+    outcome,
+    feature: p.feature,
+    featureLabel: p.featureLabel,
+    bucket: p.bucket,
+    scorable: p.scorable,
+    k: p.k,
+    n: p.n,
+    expected,
+    rate: p.rate.rate,
+    restRate: p.restRate,
+    direction,
+    value: round1(value * 100) / 100,
+    evidence: Math.round(evidence * 100) / 100,
+    evidenceWord: word,
+    rank: Math.round(value * evidence * 1000) / 1000,
+    line: `${p.featureLabel} = ${p.bucket}: ${p.k} ${what} out of ${p.n} (about ${expected} expected from applications sent the same months), ${word} evidence`,
+  };
+};
+
+/** Value x evidence across both outcomes; yes/no traits keep only the "Yes" side so each trait appears once. */
+export const rankInsights = (callback: PatternRow[], fast: PatternRow[]): RankedInsight[] =>
+  [
+    ...callback.filter((p) => p.feature !== "tier").map((p) => rankPattern(p, "callback")),
+    ...fast.filter((p) => p.feature !== "tier").map((p) => rankPattern(p, "fast_rejection")),
+  ]
+    .filter((r) => !(YES_NO.has(r.bucket) && r.bucket === "No"))
+    // "Unknown" / "Not stated" describe missing data, not something to act on.
+    .filter((r) => !/^(unknown|not stated)$/i.test(r.bucket))
+    .filter((r) => r.evidence >= MIN_EVIDENCE)
+    .sort((a, b) => b.rank - a.rank)
+    .slice(0, RANKED_MAX);
+
 export const analyzeInsights = (rows: InsightRow[], now = new Date()): InsightsAnalysis => {
   const decided = rows.filter((r) => r.outcome !== "too_early");
   const positive = decided.filter((r) => r.outcome === "positive").length;
@@ -286,6 +431,18 @@ export const analyzeInsights = (rows: InsightRow[], now = new Date()): InsightsA
       evidence: { k: p.k, n: p.n, rate: p.rate.rate, restRate: p.restRate, diffPp: p.diffPp, q: p.q },
     }));
 
+  const speedRows = rows.filter(hasKnownSpeed);
+  const fastK = speedRows.filter(isFastRejection).length;
+  const fastPatterns = comparePatterns(rows, FEATURES, { include: hasKnownSpeed, isHit: isFastRejection });
+  const fastRejection: FastRejectionAnalysis = {
+    days: FAST_REJECT_DAYS,
+    k: fastK,
+    n: speedRows.length,
+    rate: wilson(fastK, speedRows.length),
+    patterns: fastPatterns,
+  };
+  const ranked = rankInsights(patterns, fastPatterns);
+
   const unscoredReasons: CoverageCounts["unscoredReasons"] = {};
   for (const r of decided.filter((item) => item.fit == null)) {
     const reason = r.unscoredReason ?? "no_jd";
@@ -323,6 +480,8 @@ export const analyzeInsights = (rows: InsightRow[], now = new Date()): InsightsA
     patterns,
     goodFit: { k: goodK, n: goodDecided.length, rate: wilson(goodK, goodDecided.length), patterns: goodPatterns },
     proposals,
+    fastRejection,
+    ranked,
   };
   const conclusion = strongest([scoreVerdict, ...patterns.map((p) => p.verdict), ...goodPatterns.map((p) => p.verdict)]);
   return { ...partial, conclusion, headline: headlineFor(partial) };

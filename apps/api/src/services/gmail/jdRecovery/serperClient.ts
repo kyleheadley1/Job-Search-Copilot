@@ -54,6 +54,22 @@ export const serperUsageRepository = {
     };
   },
 
+  /** Queries spent outside JD recovery (company-size lookups); counted toward the lifetime total. */
+  async recordOther(docId: string, queries: number): Promise<void> {
+    if (queries <= 0) return;
+    const col = await this.collection();
+    await col.updateOne(
+      { _id: docId },
+      { $inc: { queries }, $set: { updatedAt: new Date().toISOString() }, $setOnInsert: { jobKeys: [] } },
+      { upsert: true },
+    );
+  },
+
+  async queriesFor(docId: string): Promise<number> {
+    const doc = await (await this.collection()).findOne({ _id: docId });
+    return doc?.queries ?? 0;
+  },
+
   async record(jobKey: string, queries: number): Promise<void> {
     const col = await this.collection();
     await col.updateOne(

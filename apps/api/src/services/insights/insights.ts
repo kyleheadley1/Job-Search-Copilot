@@ -1,3 +1,4 @@
+import { applyCompanySizes, companySizesRepository } from "./companySize.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { env } from "../../config/env.js";
@@ -60,7 +61,9 @@ export const loadInsightRows = async (now = Date.now()): Promise<InsightRow[]> =
   const [jobs, apps] = await Promise.all([jobsRepository.findAll(), getGmailApplications(INSIGHTS_LOOKBACK_DAYS)]);
   const evaluations = await evaluationsRepository.findByKeys(apps.map((a) => a.key));
   const revisions = await loadApprovedOverlays(apps.map((a) => a.key));
-  return buildInsightRows({ jobs, apps, evaluations, revisions }, now);
+  const rows = buildInsightRows({ jobs, apps, evaluations, revisions }, now);
+  const sizes = await companySizesRepository.all().catch(() => new Map());
+  return applyCompanySizes(rows, sizes);
 };
 
 export const quietGoodFits = (rows: InsightRow[]): QuietGoodFit[] =>
@@ -104,8 +107,9 @@ export const syncAdjustments = (
 
 const SummarySchema = z.object({ summary: z.string().trim().min(1).max(900) });
 
-const SUMMARY_SYSTEM_PROMPT = `You explain a job seeker's application statistics in plain English (<=110 words, second person, no bullet points).
-The numbers were already tested for chance with a false-discovery correction. Only call a named pattern real if its verdict is "conclusive"; mention "worth watching" ones as tentative. Never call the whole analysis conclusive. Don't repeat verdict labels or statistics jargon (AUC, q) verbatim; say what they mean. If nothing is conclusive, say plainly that the differences look like randomness and that more applications or responses are needed. Mention coverage gaps (unscored or inferred applies) when they are large. If seniority or AI/FDE numbers are given, say what they show in one sentence and that small callback counts limit confidence. Never invent numbers, companies, or causes beyond those given.
+const SUMMARY_SYSTEM_PROMPT = `You explain a job seeker's application statistics in plain English (<=140 words, second person, no bullet points).
+Lead with the "Ranked insights" list: it orders traits by how much acting on them would change what to apply to, weighted by how much data backs them. Cover the top two or three in order, giving the actual count against the expected count and the evidence word (strong, moderate, weak) in plain terms. A fast rejection (within a couple of days) usually means an automated filter or a quick recruiter pass, so treat traits with more fast rejections as likely screen-outs. Never present weak evidence as settled.
+The named tests below were checked for chance with a false-discovery correction. Only call a named pattern real if its verdict is "conclusive"; mention "worth watching" ones as tentative. Never call the whole analysis conclusive. Don't repeat verdict labels or statistics jargon (AUC, q) verbatim; say what they mean. If nothing is conclusive, say plainly that the differences look like randomness and that more applications or responses are needed. Mention coverage gaps (unscored or inferred applies) when they are large. If seniority or AI/FDE numbers are given, say what they show in one sentence and that small callback counts limit confidence. Never invent numbers, companies, or causes beyond those given.
 Return JSON only: {"summary":"..."}`;
 
 const unscoredLine = (reasons: InsightsAnalysis["counts"]["unscoredReasons"]): string => {
@@ -115,8 +119,23 @@ const unscoredLine = (reasons: InsightsAnalysis["counts"]["unscoredReasons"]): s
   return parts.length ? parts.join(", ") : "none";
 };
 
+const rankedLines = (r: InsightsAnalysis): string[] =>
+  r.ranked?.length
+    ? [
+        "Ranked insights (most worth acting on first; value x evidence):",
+        ...r.ranked.slice(0, 6).map((x, i) => `${i + 1}. ${x.line}.`),
+      ]
+    : ["Ranked insights: none has enough evidence yet."];
+
+const fastLine = (r: InsightsAnalysis): string =>
+  r.fastRejection
+    ? `Fast rejections (within ${r.fastRejection.days} days of applying): ${r.fastRejection.k} of ${r.fastRejection.n} applications with a known response speed.`
+    : "";
+
 export const buildSummaryPrompt = (r: InsightsAnalysis): string =>
   [
+    ...rankedLines(r),
+    fastLine(r),
     `Decided applications: ${r.counts.decided}; human contact (screen or later): ${r.baseRate.k} (${(r.baseRate.rate * 100).toFixed(1)}%). Still too early: ${r.counts.tooEarly}.`,
     `Coverage: ${r.counts.withFit} scored, ${r.counts.withoutFit} without a score (${unscoredLine(r.counts.unscoredReasons)}); callbacks ${r.counts.scoredCallbacks} scored / ${r.counts.unscoredCallbacks} unscored; applied evidence ${r.counts.confirmedApplied} confirmed / ${r.counts.inferredApplied} inferred.`,
     `Fit score vs callbacks: ${r.scorePredicts.note} Named-test verdict: ${VERDICT_WORDS[r.scorePredicts.verdict]}.`,

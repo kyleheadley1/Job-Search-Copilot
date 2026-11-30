@@ -75,6 +75,27 @@ export type ScreeningAnalysis = {
   bySeniorityAndDegree?: ScreeningCross[];
 };
 
+export type RankedInsight = {
+  outcome: "callback" | "fast_rejection";
+  feature: string;
+  featureLabel: string;
+  bucket: string;
+  scorable: boolean;
+  k: number;
+  n: number;
+  expected: number;
+  rate: number;
+  restRate: number;
+  direction: "higher" | "lower";
+  value: number;
+  evidence: number;
+  evidenceWord: "strong" | "moderate" | "weak";
+  rank: number;
+  line: string;
+};
+
+export type FastRejectionAnalysis = { days: number; k: number; n: number; rate: Interval; patterns: PatternRow[] };
+
 export type InsightsRun = {
   id: string;
   trigger: "weekly" | "manual";
@@ -88,6 +109,9 @@ export type InsightsRun = {
   patterns: PatternRow[];
   goodFit: { k: number; n: number; rate: Interval; patterns: PatternRow[] };
   proposals: ProposedAdjustment[];
+  /** Absent on runs stored before ranking existed. */
+  fastRejection?: FastRejectionAnalysis;
+  ranked?: RankedInsight[];
   conclusion: Verdict;
   headline: string;
   quietGoodFits: Array<{ id: string; company: string; role: string | null; fit: number; appliedAt: string | null }>;

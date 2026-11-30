@@ -52,6 +52,10 @@ export type GmailApplication = {
   suggestedStatus?: JobStatus;
   /** The latest open request for the candidate to do something (schedule, reply, assessment, offer). */
   actionNeeded?: PendingAction;
+  /** Dashboard-only row built from a tracker entry that no email has matched yet. */
+  noEmail?: boolean;
+  /** Tracker score for a noEmail row (there is no Gmail evaluation to rescore yet). */
+  trackerFit?: { total: number; recommendation?: string; recommendedResume?: string };
 };
 
 export type PendingAction = {
@@ -152,7 +156,7 @@ export const roleSimilarity = (a: string, b: string): number => {
 };
 
 /** Plain word overlap, generic words included. */
-const looseRoleSimilarity = (a: string, b: string): number => {
+export const looseRoleSimilarity = (a: string, b: string): number => {
   const ta = matchTokens(a);
   const tb = matchTokens(b);
   if (ta.size === 0 || tb.size === 0) return 0;
@@ -858,4 +862,93 @@ export const getGmailApplications = async (days: number): Promise<GmailApplicati
     loadSavedPostings(),
   ]);
   return filterApplicationsByLookback(buildApplications(messages, jobs, Date.now(), postings), days);
+};
+
+const TRACKER_ONLY_STATUS: Partial<Record<JobStatus, ApplicationStatus>> = {
+  applied: "applied",
+  lapsed: "applied",
+  closed: "applied",
+  assessment: "assessment",
+  interviewing: "interviewing",
+  offer: "offer",
+  rejected: "rejected",
+};
+/** A role-less email near the tracker date may be this application; leave it to the email flow. */
+const TRACKER_ONLY_ROLELESS_DAYS = 21;
+
+/**
+ * Applications you sent that never produced an email (some ATSs send no confirmation).
+ * Dashboard display only: callers that match prospects, auto-add or auto-lapse tracker rows
+ * keep using the email-built list, so these rows can't feed back into the tracker.
+ * Keyed like an email group would be, so a later confirmation takes the row over.
+ */
+export const trackerOnlyApplications = (
+  emailApps: GmailApplication[],
+  jobs: JobRecord[],
+  days: number,
+  now = Date.now(),
+): GmailApplication[] => {
+  const since = new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+  const linked = new Set(emailApps.map((a) => a.trackerJobId).filter(Boolean));
+  const keys = new Set(emailApps.map((a) => a.key));
+  const out: GmailApplication[] = [];
+  for (const job of jobs) {
+    const status = TRACKER_ONLY_STATUS[job.status];
+    if (!status || linked.has(job.id)) continue;
+    if (job.tracker?.gmailKey && keys.has(job.tracker.gmailKey)) continue;
+    const appliedAt = appliedAtIso(job);
+    if (!appliedAt || appliedAt < since) continue;
+    const company = job.extracted.companyDisplayName || job.extracted.company || "";
+    const companyKey = trackerCompany(job);
+    if (!companyKey) continue;
+    const title = job.extracted.title?.trim() || null;
+    const shadowed = emailApps.some((a) => {
+      if (!sameCompany(a.company, companyKey)) return false;
+      if (!a.role || !title) {
+        return Math.abs(Date.parse(a.appliedAt) - Date.parse(appliedAt)) <= TRACKER_ONLY_ROLELESS_DAYS * 86_400_000;
+      }
+      return looseRoleSimilarity(a.role, title) >= ROLE_MATCH_THRESHOLD;
+    });
+    if (shadowed) continue;
+    const key = `${companyKey}::${title ? roleTokens(title).join(" ") : ""}`;
+    if (keys.has(key)) continue;
+    keys.add(key);
+    const total = job.effectiveScore?.total ?? job.score?.total;
+    out.push({
+      key,
+      company,
+      role: title,
+      appliedAt,
+      appliedAtKnown: true,
+      appliedAtSource: "tracker",
+      status,
+      furthestStage: status === "rejected" ? "applied" : status,
+      interviewRounds: [],
+      activelyInterviewing: false,
+      lastUpdateAt: job.updatedAt && job.updatedAt > appliedAt ? job.updatedAt : appliedAt,
+      emails: [],
+      trackerJobId: job.id,
+      trackerStatus: job.status,
+      trackerTitle: title ?? undefined,
+      noEmail: true,
+      ...(typeof total === "number"
+        ? {
+            trackerFit: {
+              total,
+              recommendation: job.effectiveScore?.recommendation ?? job.recommendation,
+              recommendedResume: job.recommendedResume,
+            },
+          }
+        : {}),
+    });
+  }
+  return out;
+};
+
+/** Dashboard list: email-built applications plus tracker rows no email has matched. */
+export const getDashboardApplications = async (
+  days: number,
+): Promise<{ emailApps: GmailApplication[]; trackerOnly: GmailApplication[] }> => {
+  const [emailApps, jobs] = await Promise.all([getGmailApplications(days), jobsRepository.findAll()]);
+  return { emailApps, trackerOnly: trackerOnlyApplications(emailApps, jobs, days) };
 };

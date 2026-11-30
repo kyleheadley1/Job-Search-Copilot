@@ -97,3 +97,27 @@ export const aucPermutationP = (scores: number[], labels: boolean[], iterations 
   }
   return (atLeast + 1) / (iterations + 1);
 };
+
+/**
+ * Two-sided Poisson test: how surprising is seeing k when about `mean` was expected? Sums the
+ * probability of every count no more likely than k. Used where the expectation already accounts
+ * for differences between groups (applications compared only with others from the same month).
+ */
+export const poissonTwoSided = (k: number, mean: number): number => {
+  if (mean <= 0) return k === 0 ? 1 : 0;
+  const logP = (x: number) => -mean + x * Math.log(mean) - logFactorialOf(x);
+  const observed = logP(k);
+  const top = Math.max(k, Math.ceil(mean * 4 + 20));
+  let total = 0;
+  for (let x = 0; x <= top; x++) {
+    const lp = logP(x);
+    if (lp <= observed + 1e-9) total += Math.exp(lp);
+  }
+  return Math.min(1, total);
+};
+
+const lf: number[] = [0];
+const logFactorialOf = (n: number): number => {
+  for (let i = lf.length; i <= n; i++) lf[i] = lf[i - 1]! + Math.log(i);
+  return lf[n]!;
+};

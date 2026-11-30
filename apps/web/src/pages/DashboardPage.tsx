@@ -985,6 +985,13 @@ function JdMatchCell({
   onToggle: () => void;
 }) {
   if (!evaluation) {
+    if (app.noEmail) {
+      return (
+        <span className="muted" title="Scored from the saved JD in the tracker">
+          Saved JD
+        </span>
+      );
+    }
     if (app.prospectMatch?.decision === "auto") {
       return <span className="pill info">JD saved — scoring</span>;
     }
@@ -1766,6 +1773,14 @@ function DashboardView({ variant }: { variant: "live" | "demo" }) {
                         <td>{app.company}</td>
                         <td>
                           {app.role ?? app.evaluation?.jdTitle ?? <span className="muted">Role not stated</span>}
+                          {app.noEmail ? (
+                            <div
+                              className="muted smallText"
+                              title="You marked this applied, but no confirmation email has arrived. A later email will take this row over."
+                            >
+                              No email yet · from tracker
+                            </div>
+                          ) : (
                           <details>
                             <summary className="muted smallText">
                               {app.emails.length} email{app.emails.length === 1 ? "" : "s"} · updated{" "}
@@ -1785,6 +1800,7 @@ function DashboardView({ variant }: { variant: "live" | "demo" }) {
                               ))}
                             </ul>
                           </details>
+                          )}
                         </td>
                         <td>
                           {app.appliedAtKnown === false ? (
@@ -1813,11 +1829,26 @@ function DashboardView({ variant }: { variant: "live" | "demo" }) {
                           <StageNote app={app} />
                         </td>
                         <td>
+                          {!app.evaluation && app.trackerFit ? (
+                            <div
+                              className="stack"
+                              style={{ gap: "0.2rem" }}
+                              title="Score from the tracker. Scoring details and rescoring open once a confirmation or other email links to this application."
+                            >
+                              <span className={`pill fitScore ${fitClass(app.trackerFit.total)}`}>
+                                {Math.round(app.trackerFit.total)}
+                              </span>
+                              {app.trackerFit.recommendedResume && (
+                                <span className="muted smallText">{app.trackerFit.recommendedResume} resume</span>
+                              )}
+                            </div>
+                          ) : (
                           <FitCell
                             evaluation={app.evaluation}
                             open={scoringKey === app.key}
                             onToggle={() => setScoringKey(scoringKey === app.key ? null : app.key)}
                           />
+                          )}
                         </td>
                         <td>
                           <JdMatchCell

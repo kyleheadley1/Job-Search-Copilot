@@ -303,6 +303,8 @@ export type RuleEvaluation = {
    * stricter Level-fit dock + dedicated Key Risk; stacks with title/responsibility mismatch.
    */
   reinforcedExperienceFloor?: boolean;
+  /** JD requires N years of formal/full-time experience and the profile's formal full-time years fall short. */
+  fullTimeExperienceGap?: boolean;
   reinforcedExperienceFloorLineCount?: number;
   reinforcedExperienceFloorThreshold?: number;
   /**

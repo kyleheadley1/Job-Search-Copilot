@@ -278,13 +278,30 @@ const splitBackendFrontendClauses = (span: string): string[] => {
   return useful.length >= 2 ? useful : [span];
 };
 
+/** "(React, Vue, etc.)" — an open example list; any one listed option satisfies it. */
+const ETC_PARENTHETICAL = /\(([^()]{2,200}?,\s*(?:etc\.?|and so on|\u2026|\.\.\.))\s*\)/gi;
+
+/**
+ * "a frontend framework (React, Vue, etc.) and a server-side language (Python, Node, etc.)"
+ * is two any-of choices, not a conjunction of all four. Emit each "etc." list as its own unit
+ * framed as a choice, and drop the combined span so it never reads as conjunctive.
+ */
+const splitEtcParentheticals = (span: string): string[] => {
+  const lists = [...span.matchAll(ETC_PARENTHETICAL)].map((m) => m[1] ?? "");
+  const withLangs = lists.filter((list) => languagesInSpan(list).length >= 1);
+  if (withLangs.length === 0) return [span];
+  const rest = span.replace(ETC_PARENTHETICAL, " ");
+  const units = withLangs.map((list) => `one of: ${list.replace(/,?\s*(?:etc\.?|and so on|\u2026|\.\.\.)\s*$/i, "")}`);
+  return languagesInSpan(rest).length >= 1 ? [rest, ...units] : units;
+};
+
 const requirementUnitsFromText = (text: string): string[] => {
   const units: string[] = [];
   for (const line of coalesceProse(text).split(/\n/)) {
     for (const sentence of line.split(/(?<=[.;])\s+/)) {
       const trimmed = sentence.trim();
       if (!trimmed || trimmed.length > 400) continue;
-      units.push(...splitBackendFrontendClauses(trimmed));
+      units.push(...splitEtcParentheticals(trimmed).flatMap(splitBackendFrontendClauses));
     }
   }
   return units;
@@ -365,7 +382,9 @@ export const extractLanguageRequirementGroups = (
 ): LanguageRequirementGroup[] => {
   const units = [
     ...requirementUnitsFromText(jobBlob(job)),
-    ...requirementLinesForDisjunctive(job).flatMap((line) => splitBackendFrontendClauses(line)),
+    ...requirementLinesForDisjunctive(job)
+      .flatMap(splitEtcParentheticals)
+      .flatMap((line) => splitBackendFrontendClauses(line)),
   ];
   const byKey = new Map<string, LanguageRequirementGroup>();
   for (const unit of units) {

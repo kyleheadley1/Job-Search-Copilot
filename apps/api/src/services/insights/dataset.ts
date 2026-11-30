@@ -5,6 +5,8 @@ import { isAtsSender } from "../gmail/gmailClassifier.js";
 import { normalizeCompany, sameCompany, type AppliedAtSource, type GmailApplication } from "../gmail/gmailApplications.js";
 import type { ApplicationEvaluation } from "../gmail/jdRecovery/evaluations.repository.js";
 import { presentFitForDisplay } from "../../lib/authoritativeScore.js";
+import { extractCompanyEmployeeCount } from "../../lib/companyEmployeeCount.js";
+import { channelFromSenders } from "./features.js";
 import type { ApprovedRevisionOverlay } from "../scoring/scoreRevision.types.js";
 
 /** Applied this recently with no human contact yet: too early to call. */
@@ -41,6 +43,57 @@ export type InsightRow = {
   applyEvidence: ApplyEvidence;
   /** Why this decided row has no fit score; absent when scored. */
   unscoredReason?: UnscoredReason;
+  /** Days from applying to the first rejection email, when one exists and the applied date is known. */
+  rejectedAfterDays?: number;
+  channelHint?: string;
+  startupStageHint?: boolean;
+};
+
+const STARTUP_STAGE_TEXT_RE = /\b(pre-seed|seed[-\s](?:stage|round|funded)|series\s+[ab]\b|founding\s+(?:engineer|team)|early[-\s]stage\s+startup)\b/i;
+
+/**
+ * Employer facts read from the posting text before it is dropped: Simplify-style headcount lines
+ * ("51-200 employees") and seed / Series A-B language. Older extractions never stored the count.
+ */
+export const employerHintsFromText = (
+  text: string | undefined,
+): { companyEmployeeCount?: number; startupStageHint?: boolean } => {
+  if (!text) return {};
+  const count = extractCompanyEmployeeCount({ rawText: text });
+  return {
+    ...(count != null ? { companyEmployeeCount: count } : {}),
+    ...(STARTUP_STAGE_TEXT_RE.test(text) ? { startupStageHint: true } : {}),
+  };
+};
+
+/** A headcount known for one application at a company applies to its other applications too. */
+export const shareCompanyHeadcounts = (rows: InsightRow[]): InsightRow[] => {
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const c = r.extracted?.companyEmployeeCount;
+    if (typeof c === "number" && c > 0) counts.set(normalizeCompany(r.company), c);
+  }
+  return rows.map((r) => {
+    if (!r.extracted || r.extracted.companyEmployeeCount) return r;
+    const c = counts.get(normalizeCompany(r.company));
+    return c ? { ...r, extracted: { ...r.extracted, companyEmployeeCount: c } } : r;
+  });
+};
+
+/** First rejection email relative to the applied date; undefined when either is missing. */
+export const rejectionDelayDays = (
+  appliedAt: string | null,
+  emails: Array<{ date: string; eventType: string }> | undefined,
+): number | undefined => {
+  const applied = appliedAt ? Date.parse(appliedAt) : NaN;
+  if (!Number.isFinite(applied)) return undefined;
+  const rejected = (emails ?? [])
+    .filter((e) => e.eventType === "rejected")
+    .map((e) => Date.parse(e.date))
+    .filter((t) => Number.isFinite(t))
+    .sort((a, b) => a - b)[0];
+  if (rejected == null) return undefined;
+  return Math.max(0, Math.round(((rejected - applied) / 86_400_000) * 10) / 10);
 };
 
 const HUMAN_STAGES = new Set<JobStatus>(["interviewing", "offer"]);
@@ -173,8 +226,11 @@ export const unscoredReasonOf = (opts: {
 };
 
 const fromJob = (job: JobRecord) => {
-  const { rawText: _rawText, ...extracted } = job.extracted;
+  const { rawText, ...rest } = job.extracted;
+  const { startupStageHint, ...hints } = employerHintsFromText(rawText);
+  const extracted = rest.companyEmployeeCount ? rest : { ...rest, ...hints };
   return {
+    ...(startupStageHint ? { startupStageHint } : {}),
     extracted,
     rules: job.rules,
     score: job.score,
@@ -186,12 +242,19 @@ const fromJob = (job: JobRecord) => {
 const fromEvaluation = (
   e: ApplicationEvaluation | undefined,
   revision?: ApprovedRevisionOverlay | null,
-): Partial<Pick<InsightRow, "fit" | "extracted" | "rules" | "score" | "recommendedResume">> => {
+): Partial<Pick<InsightRow, "fit" | "extracted" | "rules" | "score" | "recommendedResume" | "startupStageHint">> => {
   const d = e?.fit?.detail;
   if (!e?.fit) return {};
+  const { startupStageHint, ...hints } = employerHintsFromText(e.jd?.text);
+  const extracted = d?.extracted
+    ? d.extracted.companyEmployeeCount
+      ? d.extracted
+      : { ...d.extracted, ...hints }
+    : undefined;
   return {
     fit: presentFitForDisplay(e.fit, { revision, evaluation: e }).total,
-    ...(d ? { extracted: d.extracted, rules: d.rules, score: d.score, recommendedResume: d.recommendedResume } : {}),
+    ...(startupStageHint ? { startupStageHint } : {}),
+    ...(d ? { extracted, rules: d.rules, score: d.score, recommendedResume: d.recommendedResume } : {}),
   };
 };
 
@@ -254,6 +317,10 @@ export const buildInsightRows = (
       ...data,
       fit,
       postingUrl: job?.extracted.url ?? evaluation?.recovery.url,
+      ...(() => {
+        const channel = channelFromSenders(app.emails.map((e) => e.from));
+        return channel ? { channelHint: channel } : {};
+      })(),
       addedFromGmail: job?.tracker?.source === "gmail",
       applyEvidence: applyEvidenceOf({
         trackerConfirmed: job ? trackerHasConfirmedAppliedAt(job) : false,
@@ -265,6 +332,12 @@ export const buildInsightRows = (
         source,
         recovery: evaluation?.recovery,
       }),
+      ...(outcome === "negative"
+        ? (() => {
+            const d = rejectionDelayDays(appliedAt, app.emails);
+            return d == null ? {} : { rejectedAfterDays: d };
+          })()
+        : {}),
     });
   }
 
@@ -301,5 +374,5 @@ export const buildInsightRows = (
       }),
     });
   }
-  return rows;
+  return shareCompanyHeadcounts(rows);
 };

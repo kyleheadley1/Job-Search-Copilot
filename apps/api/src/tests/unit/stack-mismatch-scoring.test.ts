@@ -103,7 +103,7 @@ describe("stack mismatch two-tier detection", () => {
     const clamped = applyScoringClampLayer({ score: rawScore, extracted: job, rules });
     expect(clamped.score.stackFit).toBeLessThanOrEqual(10);
     expect(clamped.score.resumeStoryClarity).toBeLessThanOrEqual(5);
-    expect(clamped.score.functionalOverlap).toBeLessThanOrEqual(7);
+    expect(clamped.score.functionalOverlap).toBe(13);
 
     const composite = computeCompositeScore({
       rawScore: clamped.score,

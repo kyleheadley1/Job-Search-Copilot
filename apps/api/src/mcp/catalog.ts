@@ -97,6 +97,7 @@ export type McpDeps = {
   linkProspectToApplication?: (input: { prospectId: string; applicationKey: string }) => Promise<LinkProspectResult>;
   repairReceiptScores?: (input: { apply: boolean; sinceDays?: number }) => Promise<unknown>;
   rescoreApplication?: (input: { applicationKey: string; allowRoleLaneChange?: boolean; reason?: string }) => Promise<unknown>;
+  backfillCompanySizes?: (input: { dryRun?: boolean; maxCompanies?: number; capUsd?: number }) => Promise<unknown>;
   classifyApplicationPostingKind?: (input: {
     applicationKey: string;
     postingKind: (typeof POSTING_KINDS)[number];
@@ -121,6 +122,14 @@ export const GetApplicationDetailsInput = z
   .strict();
 
 export const GetApplicationInsightsInput = z.object({}).strict();
+
+export const BackfillCompanySizesInput = z
+  .object({
+    dryRun: z.boolean().default(true),
+    maxCompanies: z.number().int().min(1).max(600).optional(),
+    capUsd: z.number().min(0.01).max(5).default(2),
+  })
+  .strict();
 
 const optionalText = (max: number) =>
   z
@@ -413,6 +422,11 @@ const getApplicationDetails = async (args: z.infer<typeof GetApplicationDetailsI
 
 const getApplicationInsights = async (_args: z.infer<typeof GetApplicationInsightsInput>, deps: McpDeps) =>
   toInsightsView(await deps.getLatestInsightsRun());
+
+const backfillCompanySizes = async (args: z.infer<typeof BackfillCompanySizesInput>, deps: McpDeps) => {
+  if (!deps.backfillCompanySizes) throw new McpToolError("NOT_AVAILABLE", "Company-size backfill is not available in this server.");
+  return deps.backfillCompanySizes(args);
+};
 
 const listMissing = async (args: z.infer<typeof ListMissingJobDescriptionsInput>, deps: McpDeps) => {
   const apps = await deps.getApplications(args.days);
@@ -782,6 +796,20 @@ export const MCP_TOOLS = [
       openWorldHint: false,
     },
     execute: rescoreApplication,
+  },
+  {
+    name: "backfill_company_sizes" as const,
+    description:
+      "Look up headcount for companies whose size your postings never stated, so insights can compare startups, mid-size and large employers. dryRun (default true) only reports how many companies would be searched, Serper credits left, and the maximum cost. With dryRun: false it runs one web search per company (capped by capUsd, default $2, and remaining Serper credits), reads the count from LinkedIn/Crunchbase snippets without any LLM call, and caches every result (misses too) so no company is searched twice. Run a dry run first and get the user's go-ahead before dryRun: false. Rerun insights afterwards to use the new sizes.",
+    inputSchema: BackfillCompanySizesInput,
+    annotations: {
+      title: "Backfill company sizes",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    execute: backfillCompanySizes,
   },
 ];
 

@@ -8,6 +8,7 @@ import {
 } from "../types/scoring.js";
 import type { UserProfile } from "../types/userProfile.js";
 import { computeDegreeGapDock } from "./degreeGap.js";
+import { FULL_TIME_YEARS_DOCK } from "./fullTimeExperienceRequirement.js";
 export type CompositeParts = {
   capability: number;
   survivability: number;
@@ -31,10 +32,28 @@ export const computeSurvivabilityAdjustment = (survivability: number): number =>
   );
 };
 
+/**
+ * A backend-language gap that is already a core-language gap with stackMismatch set has
+ * been charged through the capped stackFit. Docking it again counts the same gap twice
+ * (Cohere FDE: Python cost 8/20 stackFit plus a 13-point dock plus story caps).
+ */
+export const specializationGapAlreadyInStackFit = (rules: RuleEvaluation): boolean => {
+  const gap = rules.specializationGap;
+  if (!gap || gap.kind !== "backend_stack" || !rules.stackMismatch) return false;
+  const side = gap.jdSide?.toLowerCase().trim();
+  if (!side) return false;
+  return (rules.coreLanguageGap ?? []).some(
+    (lang) => (lang.toLowerCase().split("/")[0] ?? "").trim() === side,
+  );
+};
+
 export const computeGapDock = (
   rules: RuleEvaluation,
   profile: UserProfile,
-): number => (rules.specializationGap?.dock ?? 0) + computeDegreeGapDock(rules, profile);
+): number =>
+  (specializationGapAlreadyInStackFit(rules) ? 0 : (rules.specializationGap?.dock ?? 0)) +
+  computeDegreeGapDock(rules, profile) +
+  (rules.fullTimeExperienceGap ? FULL_TIME_YEARS_DOCK : 0);
 
 export const computeFinalComposite = (params: {
   capability: number;

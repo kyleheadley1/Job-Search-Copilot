@@ -286,10 +286,8 @@ export const applyScoringClampLayer = (params: {
       score.resumeStoryClarity,
       SCORING_CLAMP_POLICY.storyFunctionalUnderCoreLanguageGap.resumeStoryClarityMax,
     );
-    score.functionalOverlap = Math.min(
-      score.functionalOverlap,
-      SCORING_CLAMP_POLICY.storyFunctionalUnderCoreLanguageGap.functionalOverlapMax,
-    );
+    // functionalOverlap is not capped here: the language gap is already charged in stackFit,
+    // and capping overlap too counted it a third time against matching work.
   }
 
   if (rules.stackMismatch) {

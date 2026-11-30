@@ -6,6 +6,9 @@ import { submitJdCandidate } from "../services/gmail/jdRecovery/jdCandidates.ser
 import { createLiveJdRecoveryQueueService } from "../services/gmail/jdRecovery/jdRecoveryQueue.service.js";
 import { saveJobProspect } from "../services/gmail/jdRecovery/jobProspects.service.js";
 import { insightsRepository } from "../services/insights/insights.repository.js";
+import { companySizesRepository, runCompanySizeBackfill } from "../services/insights/companySize.js";
+import { loadInsightRows } from "../services/insights/insights.js";
+import { serperClient, serperUsageRepository } from "../services/gmail/jdRecovery/serperClient.js";
 import { resumeContextService } from "../services/resume/resumeContext.js";
 import { proposeClaudeScoringCorrection } from "../services/scoring/claudeScoringProposal.js";
 import { loadApprovedOverlays } from "../services/scoring/scoreRevisions.service.js";
@@ -40,6 +43,17 @@ export const createLiveDeps = (): McpDeps => {
     getEvaluationsByKeys: (keys) => evaluationsRepository.findByKeys(keys),
     getActiveScoreRevisions: loadApprovedOverlays,
     getLatestInsightsRun: () => insightsRepository.latestRun(),
+    backfillCompanySizes: (input) =>
+      runCompanySizeBackfill(input, {
+        loadRows: () => loadInsightRows(),
+        loadCache: () => companySizesRepository.all(),
+        saveSize: (size) => companySizesRepository.save(size),
+        search: (q) => serperClient.search(q, 10),
+        serperConfigured: () => serperClient.isConfigured(),
+        serperUsage: () => serperUsageRepository.get(),
+        recordQueries: (n) => serperUsageRepository.recordOther("serper-company-size", n),
+        recordedQueries: () => serperUsageRepository.queriesFor("serper-company-size"),
+      }),
     getUserProfile: () => userProfile,
     getResumeContexts: () => resumeContextService.getAvailableContexts(),
     saveJobProspect,

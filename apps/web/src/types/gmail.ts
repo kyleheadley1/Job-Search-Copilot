@@ -58,6 +58,9 @@ export type GmailApplication = {
   trackerTitle?: string;
   suggestedStatus?: JobStatus;
   evaluation?: EvaluationSummary;
+  /** Built from a tracker row because no email has matched yet (some ATSs never send one). */
+  noEmail?: boolean;
+  trackerFit?: { total: number; recommendation?: string; recommendedResume?: string };
   prospectMatch?: {
     prospectId: string;
     title: string;

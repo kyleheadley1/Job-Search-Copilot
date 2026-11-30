@@ -32,6 +32,7 @@ import {
   detectReinforcedExperienceFloor,
   estimateCandidateProfessionalYears,
 } from '../../lib/reinforcedExperienceFloor.js';
+import { detectFullTimeYearsRequirement } from '../../lib/fullTimeExperienceRequirement.js';
 import { detectProductionInfraOwnershipGap } from '../../lib/namedCapabilityRiskPenalty.js';
 import { classifyRoleLane, detectBackendProductApiShape } from '../../lib/roleFunctionClassifier.js';
 import { isStartupSmallTeamScale } from '../../lib/employerScale.js';
@@ -771,6 +772,16 @@ export const evaluateRules = (
   if (reinforcedExperienceFloor && reinforcedFloor.riskNote) {
     notes.push(reinforcedFloor.riskNote);
   }
+  const fullTimeYears = detectFullTimeYearsRequirement(job);
+  const fullTimeExperienceGap =
+    fullTimeYears.active &&
+    profile.formalFullTimeEngineeringYears != null &&
+    profile.formalFullTimeEngineeringYears < (fullTimeYears.years ?? 0);
+  if (fullTimeExperienceGap) {
+    notes.push(
+      `Requires ${fullTimeYears.years}+ years of formal/full-time experience; contract and residency work may not count at the screen.`,
+    );
+  }
   const experienceGap = computeExperienceGap(job, profile, {
     floorAlreadyDocked: reinforcedExperienceFloor,
   });
@@ -900,6 +911,7 @@ export const evaluateRules = (
     titleResponsibilityMismatch,
     highOwnershipLowSupport,
     reinforcedExperienceFloor,
+    fullTimeExperienceGap,
     reinforcedExperienceFloorLineCount: reinforcedFloor.reinforcingLineCount || undefined,
     reinforcedExperienceFloorThreshold: reinforcedFloor.active
       ? reinforcedFloor.thresholdYears

@@ -17,6 +17,10 @@ export type FeatureSubject = {
   postingUrl?: string;
   appliedAt?: string | null;
   addedFromGmail?: boolean;
+  /** Hiring system read from the application emails' sender domain, when no posting URL is stored. */
+  channelHint?: string;
+  /** Seed / Series A-B / founding-team language in the posting text, when no headcount was stated. */
+  startupStageHint?: boolean;
 };
 
 export type Feature = {
@@ -53,6 +57,32 @@ const channelOf = (url: string | undefined): string | null => {
   ];
   for (const [re, name] of known) if (re.test(host)) return name;
   return "Company site / other";
+};
+
+const SENDER_CHANNELS: Array<[RegExp, string]> = [
+  [/greenhouse(?:-mail)?\.io$|greenhouse\.com$/, "Greenhouse"],
+  [/lever\.co$/, "Lever"],
+  [/ashbyhq\.com$/, "Ashby"],
+  [/myworkday(?:jobs)?\.com$|workday\.com$/, "Workday"],
+  [/linkedin\.com$/, "LinkedIn"],
+  [/indeed(?:email)?\.com$/, "Indeed"],
+  [/smartrecruiters\.com$/, "SmartRecruiters"],
+  [/workable(?:mail)?\.com$/, "Workable"],
+  [/icims\.com$/, "iCIMS"],
+  [/jobvite\.com$/, "Jobvite"],
+  [/bamboohr\.com$/, "BambooHR"],
+  [/rippling\.com$/, "Rippling"],
+  [/gem\.com$/, "Gem"],
+];
+
+/** The hiring system behind an application, from who sent its emails ("no-reply@ashbyhq.com" -> Ashby). */
+export const channelFromSenders = (senders: string[]): string | undefined => {
+  for (const from of senders) {
+    const domain = from.match(/@([^>\s]+)/)?.[1]?.toLowerCase();
+    if (!domain) continue;
+    for (const [re, name] of SENDER_CHANNELS) if (re.test(domain)) return name;
+  }
+  return undefined;
 };
 
 export const SENIORITY_BUCKETS = [
@@ -140,6 +170,7 @@ const employerScaleOf = (s: FeatureSubject): string | null => {
   if (scale.isLargeEmployer || scale.isBrandName) return "Large / well-known";
   if (scale.isStartupSmallByHeadcount) return "Startup / small team";
   if (scale.employeeCount != null) return "Mid-size";
+  if (s.startupStageHint) return "Startup / small team";
   return "Unknown";
 };
 
@@ -214,7 +245,7 @@ export const FEATURES: Feature[] = [
     values: (s) => (s.score ? [(s.score.scoreDisplay?.hardGates?.length ?? 0) > 0 ? "Yes" : "No"] : []),
   },
   { key: "salary", label: "Posted salary midpoint", scorable: true, values: (s) => one(salaryOf(s)) },
-  { key: "channel", label: "Where the posting lives", scorable: true, values: (s) => one(channelOf(s.postingUrl ?? s.extracted?.url)) },
+  { key: "channel", label: "Where the posting lives", scorable: true, values: (s) => one(channelOf(s.postingUrl ?? s.extracted?.url) ?? s.channelHint ?? null) },
   { key: "postingAge", label: "Posting age when applied", scorable: false, values: (s) => one(postingAgeOf(s)) },
   {
     key: "weekday",

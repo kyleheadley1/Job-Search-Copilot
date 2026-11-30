@@ -69,7 +69,7 @@ const finalizeWithClamp = (
 };
 
 describe("scoring clamp layer", () => {
-  it("Rule 1 — caps story and functional under core-language mismatch", () => {
+  it("Rule 1 — caps story (not functional overlap) under core-language mismatch", () => {
     const extracted = makeJob({
       company: "Jane Street",
       stack: ["OCaml"],
@@ -90,7 +90,8 @@ describe("scoring clamp layer", () => {
       rules,
     );
     expect(score.resumeStoryClarity).toBeLessThanOrEqual(5);
-    expect(score.functionalOverlap).toBeLessThanOrEqual(7);
+    // The language gap is charged in stackFit; overlap is left to reflect the work itself.
+    expect(score.functionalOverlap).toBe(inflatedLlmScore().functionalOverlap);
     expect(clampedRules.hardRuleFlags?.some((f) => f.id === "coreLanguageMismatch")).toBe(true);
     expect(recommendation).toBe("weak");
     expect(score.total).toBeLessThanOrEqual(45);
@@ -162,7 +163,7 @@ describe("scoring clamp layer", () => {
     };
     const { score } = finalizeWithClamp(inflatedLlmScore(), extracted, rules);
     expect(score.resumeStoryClarity).toBeLessThanOrEqual(5);
-    expect(score.functionalOverlap).toBeLessThanOrEqual(7);
+    expect(score.stackFit).toBeLessThanOrEqual(10);
   });
 
   it("Rule 3 — hardRuleFlags surface seniority and degree gates (never empty when triggers fire)", () => {
