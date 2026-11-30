@@ -214,18 +214,18 @@ describe("listUnconfirmedProspects", () => {
 
   it("hides unanswered prospects already answered by a tracker row or a differently named email", async () => {
     const rows = [
-      prospect({ id: "abn", company: "Abnormal Security", companyKey: "abnormal security", title: "Software Engineer 1 - Data Platforms" }),
-      prospect({ id: "stl", company: "STLabs", companyKey: "stlabs", title: "Software Engineer, Agents" }),
-      prospect({ id: "trk", company: "Raydar", companyKey: "raydar", title: "Founding Product Engineer" }),
+      prospect({ id: "abn", company: "Northwind Security", companyKey: "northwind security", title: "Software Engineer 1 - Data Platforms" }),
+      prospect({ id: "stl", company: "QTLabs", companyKey: "qtlabs", title: "Software Engineer, Agents" }),
+      prospect({ id: "trk", company: "Lumen", companyKey: "lumen", title: "Founding Product Engineer" }),
       prospect({ id: "open", company: "Nobody", companyKey: "nobody", title: "Platform Engineer" }),
     ];
     const jobs = [
-      { id: "j1", status: "applied", updatedAt: daysAgo(3), extracted: { company: "Raydar", companyDisplayName: "Raydar", title: "Founding Product Engineer" } },
+      { id: "j1", status: "applied", updatedAt: daysAgo(3), extracted: { company: "Lumen", companyDisplayName: "Lumen", title: "Founding Product Engineer" } },
     ] as unknown as JobRecord[];
     const { deps } = makeDeps(rows, {
       apps: [
-        app({ key: "a1", company: "Abnormal AI", role: "Software Engineer 1 - Data Platforms" }),
-        app({ key: "a2", company: "Standard Template Labs", role: "Software Engineer, Agents" }),
+        app({ key: "a1", company: "Northwind AI", role: "Software Engineer 1 - Data Platforms" }),
+        app({ key: "a2", company: "Quantum Thread Labs", role: "Software Engineer, Agents" }),
       ],
       jobs,
     });
@@ -234,9 +234,9 @@ describe("listUnconfirmedProspects", () => {
   });
 
   it("matches differently named companies conservatively", () => {
-    expect(looseCompanyMatch("Abnormal Security", "Abnormal AI")).toBe(true);
-    expect(looseCompanyMatch("STLabs", "Standard Template Labs")).toBe(true);
-    expect(looseCompanyMatch("Bask Health", "Neko Health")).toBe(false);
+    expect(looseCompanyMatch("Northwind Security", "Northwind AI")).toBe(true);
+    expect(looseCompanyMatch("QTLabs", "Quantum Thread Labs")).toBe(true);
+    expect(looseCompanyMatch("Fern Health", "Kite Health")).toBe(false);
     expect(looseCompanyMatch("The Agency", "The Bank")).toBe(false);
   });
 
@@ -291,7 +291,7 @@ describe("MCP wiring", () => {
 });
 
 describe("linkProspectToApplication", () => {
-  const stlApp = app({ key: "standard template::software engineer agents", company: "Standard Template Labs", role: "Software Engineer, Agents" });
+  const stlApp = app({ key: "standard template::software engineer agents", company: "Quantum Thread Labs", role: "Software Engineer, Agents" });
   const linkDeps = (rows: JobProspect[], evaluation: Partial<ApplicationEvaluation> | null) => {
     const scoreJdText = vi.fn(async () => ({ fit: { total: 81 } }) as unknown as ApplicationEvaluation);
     const confirmCandidate = vi.fn(async () => ({ fit: { total: 77 } }) as unknown as ApplicationEvaluation);
@@ -312,7 +312,7 @@ describe("linkProspectToApplication", () => {
     };
     return { deps, scoreJdText, confirmCandidate, markAttached };
   };
-  const stl = () => prospect({ id: "s1", company: "STLabs", companyKey: "stlabs", title: "Software Engineer, Agents", cleanedText: "jd text" });
+  const stl = () => prospect({ id: "s1", company: "QTLabs", companyKey: "qtlabs", title: "Software Engineer, Agents", cleanedText: "jd text" });
 
   it("scores from the saved JD and attaches when unscored", async () => {
     const rows = [stl()];

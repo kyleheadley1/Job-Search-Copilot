@@ -6,7 +6,7 @@ import {
   filterGapsAfterDisjunctiveMatch,
 } from "../../lib/disjunctiveLanguageRequirement.js";
 import { analyzeStackMismatch } from "../../lib/stackMismatchAnalysis.js";
-import { storedJob } from "./fixtures/github-mcp-core-job.js";
+import { storedJob } from "./fixtures/any-of-language-list-job.js";
 
 // Same composition as evaluateRules: stack gaps minus languages cleared by a satisfied any-of group.
 const gapsFor = (job: unknown) => {
@@ -19,7 +19,7 @@ const gapsFor = (job: unknown) => {
 };
 
 describe("any-of language lists", () => {
-  it("clears Rust (and the other listed languages) when JavaScript satisfies GitHub's list", () => {
+  it("clears Rust (and the other listed languages) when JavaScript satisfies Octoforge's list", () => {
     const gaps = gapsFor(storedJob);
     expect(gaps).not.toContain("Rust");
     expect(gaps).not.toContain("Go");

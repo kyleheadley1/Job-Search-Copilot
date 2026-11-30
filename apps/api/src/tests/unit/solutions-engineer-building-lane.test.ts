@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { classifyRoleFunction, classifyRoleLane } from "../../lib/roleFunctionClassifier.js";
 import { detectEnterpriseIamSpecializationGap } from "../../lib/capabilityGap.js";
-import { riverdaleJob } from "./fixtures/riverdale-job.js";
+import { hillcrestJob } from "./fixtures/solutions-engineer-building-job.js";
 
-describe("Riverdale Software Solutions Engineer", () => {
+describe("Hillcrest Software Solutions Engineer", () => {
   it("treats a builder-heavy Solutions Engineer title as engineering, not adjacent", () => {
-    expect(classifyRoleFunction(riverdaleJob as any).detected).toBe(false);
-    expect(classifyRoleLane(riverdaleJob as any).label).not.toBe("adjacent_non_engineering");
+    expect(classifyRoleFunction(hillcrestJob as any).detected).toBe(false);
+    expect(classifyRoleLane(hillcrestJob as any).label).not.toBe("adjacent_non_engineering");
   });
 
   it("does not dock enterprise IAM when SAML/OAuth appear only in preferred qualifications", () => {
-    expect(detectEnterpriseIamSpecializationGap(riverdaleJob as any)).toBeUndefined();
+    expect(detectEnterpriseIamSpecializationGap(hillcrestJob as any)).toBeUndefined();
   });
 
   it("still flags a pre-sales Solutions Engineer with no building duties", () => {

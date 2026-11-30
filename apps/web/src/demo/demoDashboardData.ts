@@ -9,7 +9,7 @@ import type {
   LlmFeature,
   UpcomingInterview,
 } from "../types/gmail";
-import type { InsightsPanel } from "../types/insights";
+import type { InsightsPanel, RankedInsight } from "../types/insights";
 
 const iso = (daysFromNow: number, hour = 14, minute = 0) => {
   const d = new Date();
@@ -658,6 +658,37 @@ export const DEMO_EVALUATIONS: EvaluationsResponse = {
   } satisfies CostSummary,
 };
 
+const demoRanked = (
+  outcome: RankedInsight["outcome"],
+  feature: string,
+  featureLabel: string,
+  bucket: string,
+  k: number,
+  n: number,
+  expected: number,
+  evidenceWord: RankedInsight["evidenceWord"],
+): RankedInsight => {
+  const evidence = evidenceWord === "strong" ? 0.85 : evidenceWord === "moderate" ? 0.55 : 0.3;
+  return {
+    outcome,
+    feature,
+    featureLabel,
+    bucket,
+    scorable: true,
+    k,
+    n,
+    expected,
+    rate: k / n,
+    restRate: expected / n,
+    direction: k >= expected ? "higher" : "lower",
+    value: 0.7,
+    evidence,
+    evidenceWord,
+    rank: 0.7 * evidence,
+    line: `${featureLabel} = ${bucket}: ${k} of ${n}, about ${expected} expected`,
+  };
+};
+
 export const DEMO_INSIGHTS: InsightsPanel = {
   running: false,
   budget: { monthlyUsd: 3, spentThisMonthUsd: 0.11 },
@@ -771,6 +802,14 @@ export const DEMO_INSIGHTS: InsightsPanel = {
       patterns: [],
     },
     proposals: [],
+    fastRejection: { days: 2, k: 11, n: 38, rate: interval(0.29, 0.17, 0.45), patterns: [] },
+    ranked: [
+      demoRanked("fast_rejection", "languageGap", "Required language you don't list", "Yes", 4, 7, 0.9, "strong"),
+      demoRanked("callback", "domain", "Domain", "ai", 5, 11, 2.3, "moderate"),
+      demoRanked("fast_rejection", "degree", "Degree requirement", "Required", 6, 20, 3.1, "moderate"),
+      demoRanked("callback", "employer", "Employer scale", "Startup / small team", 5, 12, 2.9, "weak"),
+      demoRanked("callback", "minYears", "Minimum years asked", "5+ years", 0, 6, 1.6, "weak"),
+    ],
     conclusion: "suggestive",
     quietGoodFits: [
       { id: "demo-quiet-1", company: "Lumenfold", role: "Backend Engineer", fit: 88, appliedAt: iso(-5) },

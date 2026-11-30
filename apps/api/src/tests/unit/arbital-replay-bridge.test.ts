@@ -7,8 +7,8 @@ import { fixtureToJobRecord, loadCalibrationFixture } from "../fixtures/calibrat
 
 /**
  * Arbital Health — Full Stack Engineer.
- * Historical authoritative: 48 / weak  = 55 capability + (-7) survivability, gapDock 0.
- * Current replay:           36 / weak  = 55 capability + (-6) survivability − 13 Python-backend dock.
+ * Under earlier rules:      48 / weak  = 55 capability + (-7) survivability, gapDock 0.
+ * Replay before Nov 2026:   36 / weak  = 55 capability + (-6) survivability − 13 Python-backend dock.
  *
  * The 12-point drop is two current-rule differences, not a replay defect:
  *  - "Strong fundamentals in TypeScript, Python, and React" is now read as a genuine (conjunctive)
@@ -16,7 +16,7 @@ import { fixtureToJobRecord, loadCalibrationFixture } from "../fixtures/calibrat
  *  - "Prior healthcare experience is a plus" no longer sets domainMismatch; the real healthcare-data
  *    responsibilities set healthcareProductEngineering instead (+1 via survivability domain match).
  *
- * Nov 30 2026: the Python gap is now charged once (capped stackFit). The specialization dock no
+ * Now: the Python gap is now charged once (capped stackFit). The specialization dock no
  * longer stacks on it and functionalOverlap is no longer capped for it: 62 capability + (-7) = 55 / stretch.
  * TypeScript and React of the three required are claimable, so stretch is the honest tier.
  */

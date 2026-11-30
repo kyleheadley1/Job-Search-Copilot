@@ -176,6 +176,14 @@ button:disabled {
   background: var(--pill-info);
 }
 
+/* Low-emphasis pill (e.g. weak evidence): outlined, no fill, so it never reads as a score tier. */
+.pill.faint {
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+  border: 1px solid currentColor;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

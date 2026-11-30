@@ -8,9 +8,9 @@ const FIGMA_RESP =
   "Build user-facing features in our web app, working from designs in Figma and our shared component library";
 const YEARS_REQ = "At least 2 years of software engineering experience in formal, full-time work environments";
 
-// Quo — Junior Fullstack Engineer (rejected Nov 30 after scoring 72).
-const quo = {
-  company: "Quo",
+// Junior full-stack posting whose years bar requires "formal, full-time" experience and mentions Figma designs.
+const posting = {
+  company: "Acme",
   title: "Junior Fullstack Engineer",
   stack: ["TypeScript", "React", "Node", "Figma", "Postgres"],
   requiredSkills: ["TypeScript", "Node.js", "React"],
@@ -25,14 +25,14 @@ const quo = {
 
 const resume = "Full-stack engineer. React, TypeScript, Node.js, Express, MongoDB.";
 
-describe("Quo: building from Figma designs is not a design requirement", () => {
+describe("Building from Figma designs is not a design requirement", () => {
   it("no design/Figma gap when Figma only appears as designs to build from", () => {
-    expect(detectDesignFigmaSpecializationGap(quo, resume)).toBeUndefined();
+    expect(detectDesignFigmaSpecializationGap(posting, resume)).toBeUndefined();
   });
 
   it("still flags a real design-tool requirement", () => {
     const designer = {
-      ...quo,
+      ...posting,
       requirements: ["Strong Figma skills and a design portfolio"],
       skillTags: [{ term: "Figma", sourceQuote: "Strong Figma skills and a design portfolio", strength: "REQUIRED" }],
       rawText: "Required\n- Strong Figma skills and a design portfolio",
@@ -43,11 +43,11 @@ describe("Quo: building from Figma designs is not a design requirement", () => {
 
 describe("formal / full-time years requirements", () => {
   it("detects 'years ... in formal, full-time work environments'", () => {
-    expect(detectFullTimeYearsRequirement(quo)).toMatchObject({ active: true, years: 2 });
+    expect(detectFullTimeYearsRequirement(posting)).toMatchObject({ active: true, years: 2 });
   });
 
   it("ignores a plain years bar and an employment-type line", () => {
-    const plain = { ...quo, requirements: ["2+ years building production software"], rawText: "Type: Full-time\n2+ years building production software" };
+    const plain = { ...posting, requirements: ["2+ years building production software"], rawText: "Type: Full-time\n2+ years building production software" };
     expect(detectFullTimeYearsRequirement(plain).active).toBe(false);
   });
 

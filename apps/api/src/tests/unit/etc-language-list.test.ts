@@ -6,7 +6,7 @@ import {
   filterGapsAfterDisjunctiveMatch,
 } from "../../lib/disjunctiveLanguageRequirement.js";
 import { analyzeStackMismatch } from "../../lib/stackMismatchAnalysis.js";
-import { storedJob } from "./fixtures/lightyear-job.js";
+import { storedJob } from "./fixtures/etc-language-list-job.js";
 
 const claimable = () =>
   deriveClaimableStackFromText(

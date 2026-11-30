@@ -2,7 +2,7 @@ export const REQ =
   "Proficiency in a modern frontend framework (React, Vue, etc.) and a server-side language (Python, Node, etc.)";
 
 export const storedJob = {
-  company: "Lightyear",
+  company: "Skylark",
   title: "Software Engineer",
   location: "remote",
   remoteType: "remote",

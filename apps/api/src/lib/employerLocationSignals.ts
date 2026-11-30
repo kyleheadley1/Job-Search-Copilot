@@ -208,7 +208,7 @@ const escapeRe = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 /**
  * The extracted "employer" is a product or team inside the listing company
- * (e.g. Stripe's Link team), not a separate client behind a staffing agency.
+ * (e.g. a product team named in the title of a larger company's listing), not a separate client behind a staffing agency.
  */
 export const employerIsTeamOfListingCompany = (job: {
   title?: string | null;

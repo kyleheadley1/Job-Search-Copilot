@@ -4,9 +4,9 @@ import { trackerOnlyApplications, type GmailApplication } from "../../services/g
 const NOW = Date.parse("2026-11-29T00:00:00Z");
 const job = (over: Record<string, unknown> = {}) =>
   ({
-    id: "job-sola",
+    id: "job-tandem",
     status: "applied",
-    extracted: { company: "Sola", title: "Forward Deployed Engineer" },
+    extracted: { company: "Tandem", title: "Forward Deployed Engineer" },
     score: { total: 78 },
     recommendation: "apply",
     recommendedResume: "FDE",
@@ -35,28 +35,28 @@ describe("tracker-only dashboard rows", () => {
   it("shows an applied tracker row that no email matched, with its tracker score", () => {
     const [row] = trackerOnlyApplications([], [job()], 30, NOW);
     expect(row).toMatchObject({
-      company: "Sola",
+      company: "Tandem",
       role: "Forward Deployed Engineer",
       status: "applied",
       appliedAtSource: "tracker",
       noEmail: true,
-      trackerJobId: "job-sola",
+      trackerJobId: "job-tandem",
       trackerFit: { total: 78, recommendedResume: "FDE" },
     });
-    expect(row!.key.startsWith("sola::")).toBe(true);
+    expect(row!.key.startsWith("tandem::")).toBe(true);
   });
 
   it("skips rows an email application already covers", () => {
-    const linked = emailApp({ company: "Sola", role: "Forward Deployed Engineer", trackerJobId: "job-sola" });
+    const linked = emailApp({ company: "Tandem", role: "Forward Deployed Engineer", trackerJobId: "job-tandem" });
     expect(trackerOnlyApplications([linked], [job()], 30, NOW)).toEqual([]);
-    const similar = emailApp({ company: "Sola", role: "Forward Deployed Engineer (NYC)" });
+    const similar = emailApp({ company: "Tandem", role: "Forward Deployed Engineer (NYC)" });
     expect(trackerOnlyApplications([similar], [job()], 30, NOW)).toEqual([]);
-    const roleless = emailApp({ company: "Sola", role: null, appliedAt: "2026-11-27T00:00:00.000Z" });
+    const roleless = emailApp({ company: "Tandem", role: null, appliedAt: "2026-11-27T00:00:00.000Z" });
     expect(trackerOnlyApplications([roleless], [job()], 30, NOW)).toEqual([]);
   });
 
   it("keeps a different role at the same company", () => {
-    const other = emailApp({ company: "Sola", role: "Account Executive" });
+    const other = emailApp({ company: "Tandem", role: "Account Executive" });
     expect(trackerOnlyApplications([other], [job()], 30, NOW)).toHaveLength(1);
   });
 

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { evaluateRules } from "../../agents/jobAgent/rules.js";
 import { userProfile } from "../../config/userProfile.js";
 import { detectFinanceClampContext, detectStaffAugContractRole } from "../../lib/scoringClampLayer.js";
-import { stripeLinkJob } from "./fixtures/stripe-link-job.js";
+import { productTeamJob } from "./fixtures/product-team-multi-location-job.js";
 
-describe("Stripe Backend Engineer (Link)", () => {
-  const job = stripeLinkJob as any;
+describe("Paylane Backend Engineer (Lumen)", () => {
+  const job = productTeamJob as any;
 
   it("does not fire the location gate when the posting names no work location", () => {
     const rules = evaluateRules(job, userProfile, { activeResumeType: "BASE" });

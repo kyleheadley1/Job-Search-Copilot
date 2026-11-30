@@ -320,8 +320,8 @@ const companyWords = (name: string): string[] =>
     .filter(Boolean);
 
 /**
- * Same employer under a different name: "Abnormal Security" vs "Abnormal AI" (shared
- * distinctive first word), or "STLabs" vs "Standard Template Labs" (initials + last word).
+ * Same employer under a different name: "Northwind Security" vs "Northwind AI" (shared
+ * distinctive first word), or "QTLabs" vs "Quantum Thread Labs" (initials + last word).
  */
 export const looseCompanyMatch = (a: string, b: string): boolean => {
   if (normalizeCompany(a) === normalizeCompany(b)) return true;
@@ -454,7 +454,7 @@ export const createLiveProspectApplicationDeps = (): ProspectApplicationDeps => 
 
 /* ------------------------------------------------------------------------------------------------
  * Linking a saved prospect to an application that already exists under a different company name
- * or title (e.g. "STLabs" vs "Standard Template Labs"), so the JD attaches without a dashboard step.
+ * or title (e.g. "QTLabs" vs "Quantum Thread Labs"), so the JD attaches without a dashboard step.
  * ---------------------------------------------------------------------------------------------- */
 
 export type LinkProspectDeps = Pick<ProspectApplicationDeps, "findById" | "findByCompanyKey" | "getApplications"> & {

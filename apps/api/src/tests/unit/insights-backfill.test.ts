@@ -8,7 +8,7 @@ const row = (company: string, extracted: Record<string, unknown> | undefined): I
 
 describe("insights backfill", () => {
   it("reads the hiring system from the application email senders", () => {
-    expect(channelFromSenders(["Quo Hiring Team <no-reply@ashbyhq.com>"])).toBe("Ashby");
+    expect(channelFromSenders(["Acme Hiring Team <no-reply@ashbyhq.com>"])).toBe("Ashby");
     expect(channelFromSenders(["no-reply@us.greenhouse-mail.io"])).toBe("Greenhouse");
     expect(channelFromSenders(["jobs-noreply@linkedin.com"])).toBe("LinkedIn");
     expect(channelFromSenders(["Jane <jane@acme.com>"])).toBeUndefined();
@@ -29,7 +29,7 @@ describe("insights backfill", () => {
   });
 
   it("shares a known headcount across the same company's applications", () => {
-    const rows = shareCompanyHeadcounts([row("Avoca", { company: "Avoca", companyEmployeeCount: 170 }), row("Avoca", { company: "Avoca" }), row("Other", { company: "Other" })]);
+    const rows = shareCompanyHeadcounts([row("Northwind", { company: "Northwind", companyEmployeeCount: 170 }), row("Northwind", { company: "Northwind" }), row("Other", { company: "Other" })]);
     expect(rows[1]!.extracted!.companyEmployeeCount).toBe(170);
     expect(rows[2]!.extracted!.companyEmployeeCount).toBeUndefined();
   });

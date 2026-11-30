@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:demo": "VITE_DEMO_ONLY=true vite build --outDir dist-demo"
   },
   "dependencies": {
     "react": "^19.2.4",

@@ -342,7 +342,7 @@ const postingDateMs = (p: SavedPosting): number =>
   p.appliedAt ? Date.parse(`${p.appliedAt}T12:00:00.000Z`) : Date.parse(p.createdAt);
 
 /**
- * Untitled confirmations ("Thank you for applying to Mercury") can't say which opening they are.
+ * Untitled confirmations ("Thank you for applying to Acme") can't say which opening they are.
  * When a later one arrives within a couple of days of a saved posting at the same company whose
  * title differs from the existing application's role, it's a new application for that posting:
  * split it (and what follows) into its own group under the posting's title.

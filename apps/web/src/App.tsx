@@ -47,9 +47,12 @@ function ThemePicker() {
   );
 }
 
+/** Static demo build (VITE_DEMO_ONLY=true): every route shows the fictional demo and nothing calls the API. */
+const DEMO_ONLY = import.meta.env.VITE_DEMO_ONLY === "true";
+
 function App() {
   const location = useLocation();
-  const isDemo = location.pathname === "/demo";
+  const isDemo = DEMO_ONLY || location.pathname === "/demo";
   return (
     <main className="layout">
       <header className="topbar">
@@ -88,6 +91,11 @@ function App() {
           <ThemePicker />
         </nav>
       </header>
+      {DEMO_ONLY ? (
+        <Routes>
+          <Route path="*" element={<DashboardPage key="demo" variant="demo" />} />
+        </Routes>
+      ) : (
       <Routes>
         <Route path="/" element={<DashboardPage key="live" />} />
         <Route path="/demo" element={<DashboardPage key="demo" variant="demo" />} />
@@ -100,6 +108,7 @@ function App() {
         <Route path="/jobs/:id/detail" element={<RoleDetailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      )}
       {!isDemo && <AssistantPanel />}
     </main>
   );

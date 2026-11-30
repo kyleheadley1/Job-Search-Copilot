@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { computeGapDock, specializationGapAlreadyInStackFit } from "../../lib/compositeScoring.js";
 import { userProfile } from "../../config/userProfile.js";
 
-// Cohere FDE, Agentic Platform: production Python required; Python cost 8/20 stackFit,
+// Forward-deployed agent role, production Python required; Python cost 8/20 stackFit,
 // then a 13-point backend dock and story/overlap caps on top (35 total).
 const pythonGap = {
   kind: "backend_stack",

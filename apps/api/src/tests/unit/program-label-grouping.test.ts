@@ -31,7 +31,7 @@ describe("program intake labels", () => {
     for (const label of ["Cohort 3", "2027 Cohort", "Summer 2026 Batch", "cohort", "Class of 2027"]) {
       expect(isProgramLabelRole(label)).toBe(true);
     }
-    for (const title of ["Claude Corps Fellowship", "Software Engineer", "Class Scheduling Engineer"]) {
+    for (const title of ["Acme Fellowship", "Software Engineer", "Class Scheduling Engineer"]) {
       expect(isProgramLabelRole(title)).toBe(false);
     }
   });
@@ -39,16 +39,16 @@ describe("program intake labels", () => {
   it("keeps a fellowship's cohort email and untitled rejection on one application", () => {
     const apps = buildApplications(
       [
-        msg("Claude Corps", "Claude Corps Fellowship", "applied", "2026-10-28T10:00:00.000Z"),
-        msg("Claude Corps", "Claude Corps Fellowship", "interview", "2026-11-12T10:00:00.000Z"),
-        msg("Claude Corps", "Cohort 3", "other", "2026-11-17T10:00:00.000Z"),
-        msg("Claude Corps", null, "rejected", "2026-11-20T10:00:00.000Z"),
+        msg("Acme Labs", "Acme Fellowship", "applied", "2026-10-28T10:00:00.000Z"),
+        msg("Acme Labs", "Acme Fellowship", "interview", "2026-11-12T10:00:00.000Z"),
+        msg("Acme Labs", "Cohort 3", "other", "2026-11-17T10:00:00.000Z"),
+        msg("Acme Labs", null, "rejected", "2026-11-20T10:00:00.000Z"),
       ],
       [],
       Date.parse("2026-11-21T12:00:00.000Z"),
     );
     expect(apps).toHaveLength(1);
-    expect(apps[0]!.key).toBe("claude corps::claude corps fellowship");
+    expect(apps[0]!.key).toBe("acme::acme fellowship");
     expect(apps[0]!.status).toBe("rejected");
   });
 
@@ -72,15 +72,15 @@ describe("re-application after a rejection", () => {
   it("starts a new application when an untitled confirmation arrives after a rejection", () => {
     const apps = buildApplications(
       [
-        msg("GitHub", "Software Engineer I, Secret Scanning", "applied", "2026-08-21T10:00:00.000Z", "g1"),
-        msg("GitHub", null, "rejected", "2026-10-08T10:00:00.000Z", "g2"),
-        msg("GitHub", null, "applied", "2026-11-28T10:00:00.000Z", "g3"),
+        msg("Octoforge", "Software Engineer I, Data Platform", "applied", "2026-08-21T10:00:00.000Z", "g1"),
+        msg("Octoforge", null, "rejected", "2026-10-08T10:00:00.000Z", "g2"),
+        msg("Octoforge", null, "applied", "2026-11-28T10:00:00.000Z", "g3"),
       ],
       [],
       Date.parse("2026-11-29T12:00:00.000Z"),
     );
     expect(apps).toHaveLength(2);
-    const old = apps.find((a) => a.role === "Software Engineer I, Secret Scanning")!;
+    const old = apps.find((a) => a.role === "Software Engineer I, Data Platform")!;
     expect(old.status).toBe("rejected");
     const fresh = apps.find((a) => a !== old)!;
     expect(fresh.status).toBe("applied");
@@ -90,15 +90,15 @@ describe("re-application after a rejection", () => {
   it("splits a generic-titled confirmation after a rejection too", () => {
     const apps = buildApplications(
       [
-        msg("GitHub", "Software Engineer I, Secret Scanning", "applied", "2026-08-21T10:00:00.000Z", "g1"),
-        msg("GitHub", "Software Engineer I, Secret Scanning", "rejected", "2026-10-08T10:00:00.000Z", "g2"),
-        msg("GitHub", "Software Engineer", "applied", "2026-11-28T10:00:00.000Z", "g3"),
+        msg("Octoforge", "Software Engineer I, Data Platform", "applied", "2026-08-21T10:00:00.000Z", "g1"),
+        msg("Octoforge", "Software Engineer I, Data Platform", "rejected", "2026-10-08T10:00:00.000Z", "g2"),
+        msg("Octoforge", "Software Engineer", "applied", "2026-11-28T10:00:00.000Z", "g3"),
       ],
       [],
       Date.parse("2026-11-29T12:00:00.000Z"),
     );
     expect(apps).toHaveLength(2);
-    expect(apps.find((a) => a.role === "Software Engineer I, Secret Scanning")!.status).toBe("rejected");
+    expect(apps.find((a) => a.role === "Software Engineer I, Data Platform")!.status).toBe("rejected");
   });
 
   it("keeps one application when nothing new was applied to after the rejection", () => {
@@ -120,8 +120,8 @@ describe("re-application while the first one is still open", () => {
   it("shows the most recent applied date when a new confirmation comes weeks later", () => {
     const apps = buildApplications(
       [
-        msg("Mercury", null, "applied", "2026-09-20T10:00:00.000Z", "m1"),
-        msg("Mercury", null, "applied", "2026-11-28T10:00:00.000Z", "m2"),
+        msg("Harbor", null, "applied", "2026-09-20T10:00:00.000Z", "m1"),
+        msg("Harbor", null, "applied", "2026-11-28T10:00:00.000Z", "m2"),
       ],
       [],
       Date.parse("2026-11-29T12:00:00.000Z"),
@@ -145,31 +145,31 @@ describe("re-application while the first one is still open", () => {
 
 describe("untitled confirmations matched to a saved posting", () => {
   const NOW = Date.parse("2026-11-29T12:00:00.000Z");
-  const posting = { company: "Mercury", title: "Software Engineer - AI Experiences", appliedAt: "2026-11-28", createdAt: "2026-11-28T21:30:00.000Z" };
+  const posting = { company: "Harbor", title: "Software Engineer - AI Assistants", appliedAt: "2026-11-28", createdAt: "2026-11-28T21:30:00.000Z" };
 
   it("splits a later untitled confirmation into its own row under the saved posting's title", () => {
     const apps = buildApplications(
       [
-        msg("Mercury", null, "applied", "2026-09-20T18:00:00.000Z", "m1"),
-        msg("Mercury", null, "applied", "2026-11-28T21:00:00.000Z", "m2"),
+        msg("Harbor", null, "applied", "2026-09-20T18:00:00.000Z", "m1"),
+        msg("Harbor", null, "applied", "2026-11-28T21:00:00.000Z", "m2"),
       ],
       [],
       NOW,
       [posting],
     );
     expect(apps).toHaveLength(2);
-    const fresh = apps.find((a) => a.role === "Software Engineer - AI Experiences")!;
+    const fresh = apps.find((a) => a.role === "Software Engineer - AI Assistants")!;
     expect(fresh.appliedAt).toBe("2026-11-28T21:00:00.000Z");
     const old = apps.find((a) => a !== fresh)!;
     expect(old.appliedAt).toBe("2026-09-20T18:00:00.000Z");
-    expect(old.key).toBe("mercury::");
+    expect(old.key).toBe("harbor::");
   });
 
   it("does not split when there is no saved posting near the later confirmation", () => {
     const apps = buildApplications(
       [
-        msg("Mercury", null, "applied", "2026-09-20T18:00:00.000Z", "m1"),
-        msg("Mercury", null, "applied", "2026-11-28T21:00:00.000Z", "m2"),
+        msg("Harbor", null, "applied", "2026-09-20T18:00:00.000Z", "m1"),
+        msg("Harbor", null, "applied", "2026-11-28T21:00:00.000Z", "m2"),
       ],
       [],
       NOW,
@@ -181,8 +181,8 @@ describe("untitled confirmations matched to a saved posting", () => {
   it("does not split a re-sent confirmation a day after the first", () => {
     const apps = buildApplications(
       [
-        msg("Mercury", null, "applied", "2026-11-27T18:00:00.000Z", "m1"),
-        msg("Mercury", null, "applied", "2026-11-28T21:00:00.000Z", "m2"),
+        msg("Harbor", null, "applied", "2026-11-27T18:00:00.000Z", "m1"),
+        msg("Harbor", null, "applied", "2026-11-28T21:00:00.000Z", "m2"),
       ],
       [],
       NOW,

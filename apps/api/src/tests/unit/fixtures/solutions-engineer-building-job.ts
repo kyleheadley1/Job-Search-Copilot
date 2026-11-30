@@ -1,6 +1,6 @@
-export const riverdaleJob = {
-  company: "Riverdale Country School",
-  title: "Riverdale Country School — Software Solutions Engineer · Full-Stack Engineering · Full-time · Bronx, NY, USA · In-person",
+export const hillcrestJob = {
+  company: "Hillcrest Day School",
+  title: "Hillcrest Day School — Software Solutions Engineer · Full-Stack Engineering · Full-time · Bronx, NY, USA · In-person",
   stack: ["Google Workspace", "Google Cloud", "Google Apps Script", "Sheets/Drive APIs", "BigQuery", "REST APIs", "SAML", "OAuth"],
   requiredSkills: [],
   preferredSkills: [

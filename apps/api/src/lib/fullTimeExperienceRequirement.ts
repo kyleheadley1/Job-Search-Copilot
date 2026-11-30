@@ -3,7 +3,7 @@ import type { ExtractedJobData } from "../types/job.js";
 /**
  * "At least 2 years of software engineering experience in formal, full-time work environments."
  * A years bar qualified this way screens out contract, residency, and project experience even
- * when the total years would pass (Quo, Nov 2026). A bare "Type: Full-time" line is not this.
+ * when the total years would pass. A bare "Type: Full-time" line is not this.
  */
 const QUALIFIER = String.raw`(?:formal|full[-\s]?time|w-?2|non[-\s]?contract|salaried|in[-\s]?house)`;
 const YEARS = String.raw`(\d+)\s*\+?\s*(?:or\s+more\s+)?(?:years?|yrs?)`;

@@ -31,7 +31,7 @@ const COMPANY_SIZE_RE = /company\s+size[:\s]*(\d{1,3}(?:,\d{3})?)\s*(?:-|\+)/i;
 
 const words = (s: string) => normalizeCompany(s).split(" ").filter((w) => w.length > 1);
 
-/** The result must name the company in its title, so "Clarity" doesn't pick up another Clarity's page. */
+/** The result must name the company in its title, so one "Acme" doesn't pick up another Acme's page. */
 const resultIsAboutCompany = (company: string, r: SerperResult): boolean => {
   const want = words(company);
   if (!want.length) return false;

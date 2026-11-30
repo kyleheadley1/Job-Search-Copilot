@@ -35,7 +35,7 @@ export const computeSurvivabilityAdjustment = (survivability: number): number =>
 /**
  * A backend-language gap that is already a core-language gap with stackMismatch set has
  * been charged through the capped stackFit. Docking it again counts the same gap twice
- * (Cohere FDE: Python cost 8/20 stackFit plus a 13-point dock plus story caps).
+ * (e.g. a required Python backend costing 8/20 stackFit, plus a 13-point dock, plus story caps).
  */
 export const specializationGapAlreadyInStackFit = (rules: RuleEvaluation): boolean => {
   const gap = rules.specializationGap;

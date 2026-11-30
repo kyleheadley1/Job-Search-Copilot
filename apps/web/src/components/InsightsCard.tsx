@@ -196,7 +196,10 @@ function ScreeningSection({ screening }: { screening: ScreeningAnalysis }) {
   );
 }
 
-const EVIDENCE_PILL: Record<RankedInsight["evidenceWord"], string> = { strong: "good", moderate: "warn", weak: "" };
+const EVIDENCE_PILL: Record<RankedInsight["evidenceWord"], string> = { strong: "good", moderate: "warn", weak: "faint" };
+
+/** Domain tags are stored lowercase; show acronyms the way people write them. */
+const displayBucket = (bucket: string): string => bucket.replace(/\b(ai|ml|llm|saas|fde)\b/g, (m) => m.toUpperCase());
 
 /** Traits ordered by how much acting on them would matter, weighted by how much data backs them. */
 function RankedSection({ ranked, fast }: { ranked: RankedInsight[]; fast?: FastRejectionAnalysis }) {
@@ -217,7 +220,7 @@ function RankedSection({ ranked, fast }: { ranked: RankedInsight[]; fast?: FastR
         <ol className="smallText" style={{ margin: 0, paddingLeft: "1.2rem" }}>
           {ranked.map((r) => (
             <li key={`${r.outcome}:${r.feature}:${r.bucket}`}>
-              <strong>{r.featureLabel}</strong> = {r.bucket}:{" "}
+              <strong>{r.featureLabel}</strong> = {displayBucket(r.bucket)}:{" "}
               {r.k} {r.outcome === "callback" ? "callbacks" : "fast rejections"} of {r.n}, about {r.expected} expected{" "}
               <span className={`pill ${EVIDENCE_PILL[r.evidenceWord]}`}>{r.evidenceWord} evidence</span>
             </li>

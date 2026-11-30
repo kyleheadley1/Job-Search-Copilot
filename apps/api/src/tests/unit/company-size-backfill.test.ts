@@ -14,45 +14,45 @@ const row = (company: string, over: Record<string, unknown> = {}): InsightRow =>
 
 describe("parsing headcount from search results", () => {
   it("reads LinkedIn company size and prefers LinkedIn over other pages", () => {
-    const hit = parseHeadcountFromResults("Avoca", [
-      { title: "Avoca raises $125M - TechCrunch", link: "https://techcrunch.com/x", snippet: "now 170 employees" },
-      { title: "Avoca | LinkedIn", link: "https://www.linkedin.com/company/avoca-ai", snippet: "Company size: 51-200 employees. Headquarters: New York" },
+    const hit = parseHeadcountFromResults("Northwind", [
+      { title: "Northwind raises $125M - TechCrunch", link: "https://techcrunch.com/x", snippet: "now 170 employees" },
+      { title: "Northwind | LinkedIn", link: "https://www.linkedin.com/company/northwind-ai", snippet: "Company size: 51-200 employees. Headquarters: New York" },
     ]);
-    expect(hit).toMatchObject({ employeeCount: 51, sourceUrl: "https://www.linkedin.com/company/avoca-ai" });
+    expect(hit).toMatchObject({ employeeCount: 51, sourceUrl: "https://www.linkedin.com/company/northwind-ai" });
   });
 
   it("reads Crunchbase 'Number of Employees'", () => {
-    const hit = parseHeadcountFromResults("Sola", [{ title: "Sola - Crunchbase Company Profile", link: "https://www.crunchbase.com/organization/sola", snippet: "Number of Employees 11-50" }]);
+    const hit = parseHeadcountFromResults("Tandem", [{ title: "Tandem - Crunchbase Company Profile", link: "https://www.crunchbase.com/organization/tandem", snippet: "Number of Employees 11-50" }]);
     expect(hit.employeeCount).toBe(11);
   });
 
   it("ignores results about a different company", () => {
-    const hit = parseHeadcountFromResults("Clarity", [{ title: "Acme Corp | LinkedIn", link: "https://linkedin.com/company/acme", snippet: "Company size: 10,001+ employees" }]);
+    const hit = parseHeadcountFromResults("Brightline", [{ title: "Acme Corp | LinkedIn", link: "https://linkedin.com/company/acme", snippet: "Company size: 10,001+ employees" }]);
     expect(hit).toEqual({});
   });
 });
 
 describe("company size backfill", () => {
   const rows = [
-    row("Sola"),
-    row("Sola"),
-    row("Avoca", { extracted: { company: "Avoca", companyEmployeeCount: 170 } }),
-    row("Stripe"),
+    row("Tandem"),
+    row("Tandem"),
+    row("Northwind", { extracted: { company: "Northwind", companyEmployeeCount: 170 } }),
+    row("Microsoft"),
     row("Seedco", { startupStageHint: true }),
     row("Fresh", { outcome: "too_early" }),
-    row("Clarity"),
+    row("Brightline"),
   ];
 
   it("only looks up unknown, uncached, non-brand companies once each", () => {
-    const needed = companiesNeedingLookup(rows, new Set(["clarity"]));
-    expect(needed.map((c) => c.name)).toEqual(["Sola"]);
+    const needed = companiesNeedingLookup(rows, new Set(["brightline"]));
+    expect(needed.map((c) => c.name)).toEqual(["Tandem"]);
   });
 
   const deps = (over: Partial<BackfillDeps> = {}): BackfillDeps => ({
     loadRows: async () => rows,
     loadCache: async () => new Map(),
     saveSize: vi.fn(async () => {}),
-    search: vi.fn(async () => [{ title: "Sola | LinkedIn", link: "https://linkedin.com/company/sola", snippet: "Company size: 51-200 employees" }]),
+    search: vi.fn(async () => [{ title: "Tandem | LinkedIn", link: "https://linkedin.com/company/tandem", snippet: "Company size: 51-200 employees" }]),
     serperConfigured: () => true,
     serperUsage: async () => ({ queries: 100, cap: 1250 }),
     recordQueries: vi.fn(async () => {}),
@@ -82,7 +82,7 @@ describe("company size backfill", () => {
   });
 
   it("catches up queries a cut-off run spent but never recorded", async () => {
-    const cache = new Map<string, CompanySize>([["clarity", { companyKey: "clarity", name: "Clarity", lookedUpAt: "x" }]]);
+    const cache = new Map<string, CompanySize>([["brightline", { companyKey: "brightline", name: "Brightline", lookedUpAt: "x" }]]);
     const d = deps({ loadCache: async () => cache, recordedQueries: async () => 0 });
     const result = await runCompanySizeBackfill({ dryRun: false }, d);
     expect(d.recordQueries).toHaveBeenCalledWith(1);
@@ -90,8 +90,8 @@ describe("company size backfill", () => {
   });
 
   it("fills missing headcounts from the cache", () => {
-    const sizes = new Map<string, CompanySize>([["sola", { companyKey: "sola", name: "Sola", employeeCount: 51, lookedUpAt: "x" }]]);
-    const out = applyCompanySizes([row("Sola"), row("Avoca", { extracted: { company: "Avoca", companyEmployeeCount: 170 } })], sizes);
+    const sizes = new Map<string, CompanySize>([["tandem", { companyKey: "tandem", name: "Tandem", employeeCount: 51, lookedUpAt: "x" }]]);
+    const out = applyCompanySizes([row("Tandem"), row("Northwind", { extracted: { company: "Northwind", companyEmployeeCount: 170 } })], sizes);
     expect(out[0]!.extracted!.companyEmployeeCount).toBe(51);
     expect(out[1]!.extracted!.companyEmployeeCount).toBe(170);
   });
