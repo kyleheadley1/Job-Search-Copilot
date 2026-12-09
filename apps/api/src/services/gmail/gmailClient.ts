@@ -32,7 +32,15 @@ export type ParsedEmail = {
   body: string;
   /** Unique http(s) URLs from HTML hrefs and bare URLs in the text body. */
   links: string[];
+  /** Gmail labels (INBOX, SENT, DRAFT, ...). Empty when Gmail returned none. */
+  labelIds?: string[];
 };
+
+/**
+ * An unsent draft (often one the user or Claude saved in an employer thread). Its text can read like a
+ * scheduling request ("a conversation with the founder"), so sync must never classify it as employer mail.
+ */
+export const isUnsentDraft = (email: Pick<ParsedEmail, "labelIds">): boolean => (email.labelIds ?? []).includes("DRAFT");
 
 export const MAX_LINKS = 200;
 
@@ -124,6 +132,7 @@ export const parseGmailMessage = (raw: GmailRawMessage, maxBodyChars = MAX_BODY_
     snippet: raw.snippet ?? "",
     body: body.length > maxBodyChars ? body.slice(0, maxBodyChars) : body,
     links: extractLinks(raw.payload),
+    labelIds: raw.labelIds ?? [],
   };
 };
 
@@ -198,6 +207,12 @@ export const gmailClient = {
       date: new Date(Number(m.internalDate ?? 0)).toISOString(),
       sent: (m.labelIds ?? []).includes("SENT"),
     }));
+  },
+
+  /** Labels only (no body); used to find stored records that were really unsent drafts. */
+  async getLabelIds(id: string): Promise<string[]> {
+    const raw = await gmailFetch<GmailRawMessage>(`/messages/${encodeURIComponent(id)}?format=minimal`);
+    return raw.labelIds ?? [];
   },
 
   async getRawMessage(id: string): Promise<GmailRawMessage> {

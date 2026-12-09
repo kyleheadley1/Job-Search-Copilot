@@ -9,6 +9,7 @@ import {
   decodeBase64Url,
   extractBodyText,
   isRateLimitResponse,
+  isUnsentDraft,
   MAX_BODY_CHARS,
   parseGmailMessage,
   type GmailRawMessage,
@@ -325,5 +326,42 @@ describe("prefilter: direct-from-employer interview emails", () => {
         body: "",
       }).keep,
     ).toBe(false);
+  });
+});
+
+describe("unsent drafts in a tracked thread", () => {
+  // A follow-up draft saved in an employer thread ("flexible on timing for a conversation with
+  // the founder") was read as a new scheduling request from the company.
+  const draftRaw: GmailRawMessage = {
+    id: "draft-msg-1",
+    threadId: "thread-1",
+    internalDate: String(Date.parse("2026-12-09T18:56:00Z")),
+    labelIds: ["DRAFT"],
+    snippet: "I wanted to check in on next steps. Flexible on timing for a conversation with the founder.",
+    payload: {
+      mimeType: "text/plain",
+      headers: [
+        { name: "From", value: "Candidate <candidate@example.com>" },
+        { name: "Subject", value: "Re: Interview Request - Acme" },
+      ],
+      body: { data: b64url("Flexible on timing for a conversation with the founder.\n\n> Thank you for applying to Acme") },
+    },
+  };
+
+  it("excludes drafts from both sync searches", () => {
+    expect(buildSearchQuery(7)).toContain("-in:drafts");
+    expect(buildPlatformSearchQuery(7)).toContain("-in:drafts");
+  });
+
+  it("marks a parsed draft so sync can skip it", () => {
+    const parsed = parseGmailMessage(draftRaw);
+    expect(parsed.labelIds).toContain("DRAFT");
+    expect(isUnsentDraft(parsed)).toBe(true);
+  });
+
+  it("does not treat received or sent mail as a draft", () => {
+    expect(isUnsentDraft(parseGmailMessage({ ...draftRaw, labelIds: ["INBOX"] }))).toBe(false);
+    expect(isUnsentDraft(parseGmailMessage({ ...draftRaw, labelIds: ["SENT"] }))).toBe(false);
+    expect(isUnsentDraft(parseGmailMessage({ ...draftRaw, labelIds: undefined }))).toBe(false);
   });
 });

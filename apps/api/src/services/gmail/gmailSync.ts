@@ -1,6 +1,6 @@
 import { logger } from "../../lib/logger.js";
 import { gmailAuth } from "./gmailAuth.js";
-import { gmailClient, GmailRateLimitError, type ParsedEmail } from "./gmailClient.js";
+import { gmailClient, GmailRateLimitError, isUnsentDraft, type ParsedEmail } from "./gmailClient.js";
 import {
   buildPlatformSearchQuery,
   buildSearchQuery,
@@ -212,6 +212,9 @@ const processMessages = async (opts: {
       else logger.warn("Gmail message fetch failed; will retry next sync", { id, error: String(error) });
       return;
     }
+    // Drafts are excluded from the search, but a draft can still reach here (e.g. a backfill range query).
+    // Skip without recording it, so the message is classified normally once it is actually sent.
+    if (isUnsentDraft(email)) return;
     handled += 1;
     const prefilter = prefilterEmail(email);
     const platformAccount = platformAccountId(email.from, email.links) ?? undefined;

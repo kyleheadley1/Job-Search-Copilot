@@ -43,14 +43,14 @@ const SEARCH_KEYWORDS = [
 ];
 
 export const buildSearchQuery = (days: number): string =>
-  `newer_than:${days}d -category:promotions -category:social (${SEARCH_KEYWORDS.join(" OR ")})`;
+  `newer_than:${days}d -category:promotions -category:social -in:drafts (${SEARCH_KEYWORDS.join(" OR ")})`;
 
 const PLATFORM_SENDERS = ["linkedin.com", "indeed.com", "indeedemail.com"];
 const PLATFORM_PHRASES = ['"application was sent"', '"applied to"', '"application submitted"'];
 
 /** Gmail files job-platform confirmations under Social, which the main query skips. */
 export const buildPlatformSearchQuery = (days: number): string =>
-  `newer_than:${days}d from:(${PLATFORM_SENDERS.join(" OR ")}) (${PLATFORM_PHRASES.join(" OR ")})`;
+  `newer_than:${days}d -in:drafts from:(${PLATFORM_SENDERS.join(" OR ")}) (${PLATFORM_PHRASES.join(" OR ")})`;
 
 /** Applicant-tracking systems and job platforms that send application lifecycle email. */
 const ATS_SENDER_RE =

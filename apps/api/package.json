@@ -16,7 +16,8 @@
     "sync:top-jobs": "tsx scripts/sync-top-jobs.mts",
     "purge:legacy-top-jobs": "tsx scripts/purge-legacy-top-jobs.mts",
     "verify:gmail-drafts": "tsx scripts/verify-gmail-drafts.mts",
-    "backfill:gmail": "tsx scripts/backfill-gmail.mts"
+    "backfill:gmail": "tsx scripts/backfill-gmail.mts",
+    "purge:stored-drafts": "tsx scripts/purge-stored-drafts.mts"
   },
   "keywords": [],
   "author": "",
