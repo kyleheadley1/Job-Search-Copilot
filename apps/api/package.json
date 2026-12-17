@@ -17,7 +17,8 @@
     "purge:legacy-top-jobs": "tsx scripts/purge-legacy-top-jobs.mts",
     "verify:gmail-drafts": "tsx scripts/verify-gmail-drafts.mts",
     "backfill:gmail": "tsx scripts/backfill-gmail.mts",
-    "purge:stored-drafts": "tsx scripts/purge-stored-drafts.mts"
+    "purge:stored-drafts": "tsx scripts/purge-stored-drafts.mts",
+    "diagnose:gmail-failures": "tsx scripts/diagnose-gmail-failures.mts"
   },
   "keywords": [],
   "author": "",

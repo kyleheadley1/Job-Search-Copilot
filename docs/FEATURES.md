@@ -24,7 +24,7 @@ The full behavior reference behind the summary in the [README](../README.md). MC
 **Gmail dashboard (`/`)**
 
 - Google OAuth with exactly two scopes: `gmail.readonly` and `gmail.drafts.create` (create drafts only, never send). Full email bodies are never stored, only a per-message classification
-- Free rule-based prefilter, then an LLM classifier: applied, assessment, interview, rejected, offer, other. Calendar invites from company domains count as interviews
+- Free rule-based prefilter, then an LLM classifier: applied, assessment, interview, rejected, offer, other. Calendar invites from company domains count as interviews. Security codes and sign-in links are not application confirmations. Unsent drafts are skipped so a follow-up saved in an employer thread is never read as a new employer reply
 - Groups emails into applications by company and role, tracks status and the furthest stage reached (e.g. "rejected after interviewing"), and flags estimated applied dates when no confirmation email exists. Two openings at one company stay separate when their titles name different specialties ("Data Products" vs "AI Platform"), and a bare "Software Engineer" email only joins an opening when exactly one matches. Meeting or stage names ("Initial Screen Call", "Phone Interview") are not treated as job titles- Interview rounds: each interview email gets a small extra LLM read for the round number, what the round is and who it's with. Emails about the same round (invite, calendar invite, reschedule) are grouped together, and the status shows "Recruiter screen", "2nd round", "3rd round · technical with Jane Doe", or "rejected after 2nd round". Each sync also backfills round details for older interview emails, whatever their age
 - Interview vs interviewing: the "Interview" status card counts applications that reached an interview in the window. Being actively in process is shown separately: an "Interviewing" pill (an open application with an upcoming interview or interview email in the last 21 days, otherwise "Interviewed") and an "Interviewing now" list in the upcoming interviews card
 - Upcoming interviews: the top of the dashboard lists confirmed interview times from the last 60 days of email, soonest first, with company, role, round, date and time (with a "Today" / "Tomorrow" / "In N days" badge). Reschedules replace the earlier time; cancelled interviews and rejected roles drop off. Times stated without a timezone use `USER_TIMEZONE` (defaults to your machine's zone)
@@ -71,9 +71,10 @@ A local stdio server talks to the same Gmail, evaluation, recovery, and insights
 - Save a pasted JD as a prospect. Unique, specific company/role matches can attach later; generic titles and conflicts go to review. Saving does not create an application or score by itself
 - Recover missing JDs: list unscored applications, claim a leased batch, submit a retrieved posting as a **review candidate**, or record `not_found` / retry / skip / `not_a_job_posting` / `unresolved_application`. Submit never scores
 - Classify an application as `job_posting`, `talent_pool_or_event`, or `unknown` (explicit reason required; never inferred from completeness)
-- Scoring audit: sample stored scores, open a scoring packet, propose a correction as an opinion
-- `rescore_application`: replay one stored score through the current rules (no new LLM call) and create a **proposed** revision. It goes live only after you approve it in the dashboard; a duplicate proposal is refused
+- Scoring audit: sample stored scores, open a scoring packet
+- `propose_scoring_correction` and `rescore_application`: create a **proposed** revision only. It goes live only after you approve it in the dashboard; a duplicate proposal is refused
 - Mark a saved posting applied or not applied (many ATSs never email), list saved postings still waiting for confirmation, and link a prospect to an application
+- `repair_receipt_scores`: list (or withdraw) scores computed from a confirmation-page "JD"
 - `backfill_company_sizes`: dry run by default; a real run searches once per unknown company within a dollar cap and remaining Serper credits
 - Assistants cannot confirm a JD, approve a score revision, send email, or query Gmail live. Confirm and approval stay in the dashboard / JD Review. Details: [MCP for Cursor and Claude Desktop](MCP.md)
 

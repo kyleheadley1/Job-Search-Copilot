@@ -55,10 +55,10 @@ The same panel checks whether higher fit scores lined up with more callbacks, fl
 - **Insights ranked by what's worth acting on.** Callbacks are rare events, so with a few hundred applications a pass/fail significance test says almost nothing. Each trait is ranked by value (how many postings it touches, how big the gap is, whether you can act on it) times evidence (how surprising the count is against what applications from the same months got), so a trait that only tracks *when* you applied can't rank. A second outcome, rejection within two days, gives hundreds of data points per trait instead of a handful.
 - **Persistent recovery orchestration.** Missing-JD search uses a Mongo-backed queue with atomic leases, retry schedules, and duplicate-URL prevention. Overlapping sessions cannot claim the same application. Progress survives chat history.
 - **Evidence before scoring.** Submitted postings store an immutable evidence snapshot and a shadow recommendation. Shadow mode never confirms or scores. You confirm in JD Review; historical scores stay frozen.
-- **Identity and non-job handling.** Gmail mail is grouped into applications by company and role, re-applications after a rejection split into new rows, untitled confirmations are matched to the posting saved that day, and program labels ("Cohort 3") are never treated as job titles. Talent-pool or event registrations are an explicit `not_a_job_posting` class, distinct from `not_found`.
+- **Identity and non-job handling.** Gmail mail is grouped into applications by company and role, re-applications after a rejection split into new rows, untitled confirmations are matched to the posting saved that day, and program labels ("Cohort 3") are never treated as job titles. Security codes and sign-in links are auth steps, not proof you applied. Unsent drafts in an employer thread are ignored, so a follow-up you saved in Gmail is never read as a new employer reply. Talent-pool or event registrations are an explicit `not_a_job_posting` class, distinct from `not_found`.
 - **Costs that can't run away.** Every paid feature has a hard monthly cap. A one-time company-size lookup used plain parsing of search snippets instead of an LLM call, with a dollar cap, a dry run first, per-query usage recording, and a cache so no company is searched twice.
 
-MCP tools, recovery contracts, and the human-in-the-loop rules are in [MCP for Cursor and Claude Desktop](docs/MCP.md).
+Current MCP tools and the human-in-the-loop rules are in [MCP for Cursor and Claude Desktop](#mcp-for-cursor-and-claude-desktop). Recovery contracts and Cursor / Claude Desktop setup are in [docs/MCP.md](docs/MCP.md).
 
 ## How It's Built
 
@@ -97,14 +97,14 @@ It is designed as an operator assistant, not an autonomous applier.
 Each line is a summary; the full behavior is in [docs/FEATURES.md](docs/FEATURES.md).
 
 - **Triage:** paste text, a URL, or capture from the Chrome extension; structured extraction; conservative fit score with explicit hard gates; recommendation is the score tier (Strong apply 80+, Apply 65+, Stretch 50+, Weak); resume pick between `BASE`, `AI`, and `FDE`
-- **Gmail dashboard:** read-only Gmail plus draft creation (never send); emails grouped into applications by company and role, with status, furthest stage, and interview rounds; applications with no confirmation email shown from the tracker
+- **Gmail dashboard:** read-only Gmail plus draft creation (never send); emails grouped into applications by company and role, with status, furthest stage, and interview rounds; applications with no confirmation email shown from the tracker; security-code / sign-in-link mail and unsent drafts are not treated as application updates
 - **Blind JD recovery:** finds the original posting from the email, company boards, free ATS APIs, then budgeted web search; verifies it is the same job before scoring; the scorer never sees the outcome
 - **Upcoming interviews and prep:** confirmed times from email, reschedules handled, and a stored prep brief per interview
 - **Next steps agent:** daily rules find follow-ups, thank-yous, prep, and pending replies; one budgeted model call ranks them and drafts email, which you approve
 - **Chat assistant:** read-only lookup tools; any action is a card you approve, run once
 - **Application insights:** traits ranked by value × evidence across callbacks and fast rejections, compared within the same months; strict named tests before any scoring proposal
 - **Score audits and revisions:** click any score for the full breakdown; rule fixes replay stored scores without new LLM calls and arrive as proposals you approve
-- **MCP server:** Cursor and Claude Desktop use the same services over stdio for prospect saving, JD recovery, audits, and rescore proposals ([docs/MCP.md](docs/MCP.md))
+- **MCP server:** Cursor and Claude Desktop use the same services over stdio. Tools can save a JD, mark a saved posting applied, link a prospect to an application, recover missing JDs, audit scores, propose a correction or rescore, and run a capped company-size lookup. Score revisions go live only after dashboard approval; nothing confirms a JD or sends email ([docs/MCP.md](docs/MCP.md))
 - **Top Jobs:** daily scan of job-alert emails, pre-screened cheaply, a few budgeted scorings per run
 - **Tracker:** confirm-applied flow, editable dates, spreadsheet import, auto-lapse after 30 days of silence
 - **Cost controls:** every paid feature has a hard monthly cap, and a cost card shows spend against it
@@ -120,7 +120,7 @@ Each line is a summary; the full behavior is in [docs/FEATURES.md](docs/FEATURES
   - `src/services/proposals/` - the only code paths that apply approved actions (tracker status, Gmail draft)
   - `src/services/topJobs/` - alert parsing, pre-screen, location/open checks, budgeted scoring
   - `src/services/insights/` - callback and fast-rejection statistics, value × evidence ranking with same-month comparison, company-size backfill, coverage and seniority tables, weekly summary
-  - `src/mcp/` - MCP server (stdio): read tools, `save_job_prospect` and prospect confirmation, missing-JD recovery queue, `submit_jd_candidate`, `classify_application_posting_kind`, scoring-audit tools, `rescore_application`, `backfill_company_sizes`, compact views, Cursor / Claude Desktop launch entry
+  - `src/mcp/` - MCP server (stdio): read tools, `save_job_prospect`, `list_unconfirmed_prospects`, `mark_prospect_applied`, `link_prospect_to_application`, missing-JD recovery queue, `submit_jd_candidate`, `classify_application_posting_kind`, scoring-audit tools, `propose_scoring_correction`, `rescore_application`, `repair_receipt_scores`, `backfill_company_sizes`, compact views, Cursor / Claude Desktop launch entry
 - `apps/web/` - React + Vite frontend (Dashboard, JD Review, Add Job, Top Jobs, Tracker)
 - `apps/extension/` - Chrome MV3 side-panel extension (React + Vite)
 - `scripts/` - root helper scripts (eval/regression utilities)
@@ -176,7 +176,17 @@ Scripts run with `tsx`. If `npx tsx` is blocked in your environment, use `node -
 
 ### MCP for Cursor and Claude Desktop
 
-`npm run mcp` starts the local stdio server. Tools, recovery contracts, the human-in-the-loop rules, and Cursor / Claude Desktop setup are in [docs/MCP.md](docs/MCP.md).
+`npm run mcp` starts the local stdio server. Cursor and Claude Desktop call the same Gmail, evaluation, recovery, and insights services as the dashboard — not a second backend. Compact read tools return allowlisted fields only (no email bodies, senders, full JDs, or credentials).
+
+Tools:
+
+- **Read:** `list_applications`, `get_application_details`, `get_application_insights`, `list_unconfirmed_prospects`, `list_missing_job_descriptions`, `get_jd_recovery_progress`, `list_scored_applications_for_audit`, `get_scoring_audit_context`
+- **Prospects:** `save_job_prospect` stores a pasted JD (does not create an application by itself). `mark_prospect_applied` records applied / not applied (many ATSs never email). `link_prospect_to_application` attaches a saved JD when the automatic company/title match missed
+- **JD recovery:** `claim_next_jd_recovery_batch`, `submit_jd_candidate`, `record_jd_recovery_outcome`, `classify_application_posting_kind`. Submit never scores; you confirm a full posting in the dashboard or **JD Review**
+- **Scores:** `propose_scoring_correction` and `rescore_application` create a proposed revision only. `repair_receipt_scores` finds scores computed from a confirmation-page "JD" (`apply: false` lists them)
+- **Insights:** `backfill_company_sizes` is a dry run by default; a real run is one web search per unknown company, capped by dollars and remaining Serper credits
+
+Assistants can propose changes. Score revisions go live only after you approve them in the dashboard. Nothing confirms a JD, approves a revision, queries Gmail live, creates drafts, or sends email. Recovery loops, evidence rules, and Cursor / Claude Desktop setup are in [docs/MCP.md](docs/MCP.md).
 
 ## G. Mongo Setup
 
@@ -295,7 +305,7 @@ Captures are scored in the background and appear like an Add Job result: open th
 1. In Google Cloud Console, create an OAuth client of type "Web application" with the redirect URI `http://localhost:4000/api/gmail/oauth/callback`, and enable the Gmail API.
 2. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `WEB_APP_URL` in `.env`, then restart the API.
 3. In the OAuth consent screen's Data access, add exactly `gmail.readonly` and `gmail.drafts.create`. Open the web app dashboard (`/`), click Connect Gmail, and approve. If you connected before drafts existed, the dashboard shows a Reconnect prompt; everything except drafting works until you do. `npm run verify:gmail-drafts --workspace api` checks the grant live (creates two test drafts to yourself, confirms sending is refused).
-4. Click "Sync now" (the dashboard also syncs on load if the last sync is over 15 minutes old). While the API runs it also syncs in the background every `GMAIL_AUTO_SYNC_MINUTES` (default 15, `0` disables); a manual sync resets that timer, and only new emails and new applications cost anything. Recovery starts automatically after each sync and scores up to `JD_RECOVERY_MAX_PER_RUN` roles per run. "Recover JDs" starts a run by hand.
+4. Click "Sync now" (the dashboard also syncs on load if the last sync is over 15 minutes old). While the API runs it also syncs in the background every `GMAIL_AUTO_SYNC_MINUTES` (default 15, `0` disables); a manual sync resets that timer, and only new emails and new applications cost anything. Unsent drafts are skipped, so a follow-up saved in an employer thread is not classified as a new reply from the company. Recovery starts automatically after each sync and scores up to `JD_RECOVERY_MAX_PER_RUN` roles per run. "Recover JDs" starts a run by hand.
 5. Optional: set `SERPER_API_KEY` to enable the web search fallback. Serper's 2,500 free queries are a one-time grant, so the default budget is half of that.
 6. Optional: catch up on mail from before you connected Gmail with `npm run backfill:gmail --workspace api -- 2025-09-01 2026-09-04` (start and end dates). It uses the same filters and classifier as a sync, skips mail already processed, and doesn't auto-add tracker rows. Classification counts against the Gmail budget, so backfill a few months at a time.
 
@@ -334,6 +344,6 @@ Before publishing this project publicly:
 
 Gmail access is read + create drafts; the app cannot send email. Email bodies are fetched on demand and never stored. Only classifications, subjects/senders, and recovered job descriptions are kept in your local Mongo.
 
-The optional MCP server is local stdio only. A Cursor or Claude Desktop chat that has it enabled can read compact application rows and the stored insights run, save a pasted JD as a `job_prospects` row, list applications that still need a JD, claim a recovery batch, submit a retrieved posting as a review candidate, classify talent-pool/event registrations, open a stored scoring-audit packet, propose a rescore (approval required), mark saved postings applied, and run the capped company-size lookup (one web search per company; only the company name is sent). Compact read tools do not return email bodies, sender addresses, full job descriptions, or credentials. The scoring-audit packet includes the stored JD and current resume/profile for that review only. Missing-JD list rows may include submitted candidate source URLs so Claude can avoid duplicates. Saving a prospect does not create an application. Submitting a candidate does not score. Auditing a score does not change it. Assistants cannot confirm a JD or send email. A later company-scoped recovery run can attach a prospect; dashboard or JD Review confirm scores a candidate.
+The optional MCP server is local stdio only. A Cursor or Claude Desktop chat that has it enabled can read compact application rows, unconfirmed prospects, and the stored insights run; save a pasted JD as a `job_prospects` row; mark that posting applied or not applied; link a prospect to an application; list applications that still need a JD; claim a recovery batch; submit a retrieved posting as a review candidate; classify talent-pool/event registrations; open a stored scoring-audit packet; propose a scoring correction or rescore (dashboard approval required); list or repair confirmation-page scores; and run the capped company-size lookup (one web search per company; only the company name is sent). Compact read tools do not return email bodies, sender addresses, full job descriptions, or credentials. The scoring-audit packet includes the stored JD and current resume/profile for that review only. Missing-JD list rows may include submitted candidate source URLs so Claude can avoid duplicates. Saving a prospect does not create an application by itself. Submitting a candidate does not score. Auditing a score does not change it. Assistants cannot confirm a JD, approve a score revision, or send email. A later company-scoped recovery run can attach a prospect; dashboard or JD Review confirm scores a candidate. Full tool list: [MCP for Cursor and Claude Desktop](#mcp-for-cursor-and-claude-desktop).
 
 This repository is configured so local resume files and common secret/local artifact paths are ignored by git. You are still responsible for reviewing staged files before pushing.

@@ -28,6 +28,8 @@ Scoring and data fixes, newest first. Each scoring fix ships with a regression t
 - Referral language is gone. The old labels (`apply_cold`, `referral_gated`, `stretch_signal`, `skip`, `no`) came from a capability/survivability matrix that could disagree with the score, and nearly every 50–84 role read "get a referral". The recommendation is now the four score tiers above, the "referral advice" line under the score was removed, and stored roles were relabeled without changing any score
 
 ## Gmail dashboard
+- Unsent drafts in a tracked thread are skipped, so a follow-up saved in Gmail is never classified as a new employer reply
+- Security codes and sign-in links are not treated as proof an application was submitted
 - Calendar invites Gmail renames for new senders ("Invitation from an unknown sender: …") are recognised as interviews; older dropped invites are re-checked automatically
 - Applications split by a mangled company name are merged when they share the same company email domain
 - A new booking after the previous round's interview was held starts the next round, so a follow-up meeting isn't folded into the recruiter screen

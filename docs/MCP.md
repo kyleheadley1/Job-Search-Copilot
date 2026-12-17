@@ -2,13 +2,13 @@
 
 Back to the [README](../README.md).
 
-The MCP server is **local** stdio so Cursor or Claude Desktop can talk to the existing API services — without a second copy of the product logic. It can save a pasted JD as a prospect, recover missing postings through a persistent queue, classify non-job registrations, and audit stored scores. An end-to-end live test confirmed a saved prospect can auto-attach and produce a frozen fit score, with `foundVia: "prospect"` and `matchSignals: ["prospect_auto_attached"]`. A later live test confirmed a retrieved posting can be submitted, confirmed in the dashboard, and scored, with `foundVia: "mcp"`.
+The MCP server is **local** stdio so Cursor or Claude Desktop can talk to the existing API services — without a second copy of the product logic. It can save a pasted JD as a prospect, mark it applied, link it to an application, recover missing postings through a persistent queue, classify non-job registrations, audit stored scores, and propose a correction or rescore for dashboard approval. An end-to-end live test confirmed a saved prospect can auto-attach and produce a frozen fit score, with `foundVia: "prospect"` and `matchSignals: ["prospect_auto_attached"]`. A later live test confirmed a retrieved posting can be submitted, confirmed in the dashboard, and scored, with `foundVia: "mcp"`.
 
 **Why this shape**
 
 - Start with a server Cursor or Claude Desktop can call, not an in-app MCP client. The web Ask assistant already has its own tools; duplicating that as an MCP client was out of scope.
 - Reuse `getGmailApplications`, stored evaluations, insights, and the existing JD recovery / scoring pipeline. Do not query Gmail live from MCP, do not re-run insights, and do not invent a second database layer.
-- Keep the write surface small. A Cursor or Claude Desktop chat cannot mutate the tracker directly, create drafts, or sync mail. `save_job_prospect` does not score by itself; a later company-scoped recovery run can. `submit_jd_candidate` never scores; it only queues a candidate for dashboard or JD Review. The recovery queue records search progress and leases; it never confirms or scores. Scoring-audit tools are read-only.
+- Keep the write surface small. A Cursor or Claude Desktop chat cannot confirm a JD, approve a score revision, create drafts, query Gmail live, or sync mail. `save_job_prospect` does not create an application by itself; `mark_prospect_applied` can add a tracker row when you say you applied (many ATSs never email). `submit_jd_candidate` never scores; it only queues a candidate for dashboard or JD Review. The recovery queue records search progress and leases; it never confirms or scores. Scoring-audit reads do not change a score; `propose_scoring_correction` and `rescore_application` only create a proposal.
 - Return explicit field allowlists (compact rows, not Mongo documents with secrets stripped). Compact read tools keep email bodies, sender addresses, full JDs, and credentials off the wire. `get_scoring_audit_context` is the exception that returns the stored JD and current resume/profile so an auditor can review a score.
 - Trust model is the same as `npm run dev`: the MCP client launches the process as the OS user, which loads the root `.env` and `MONGO_URI` / `MONGO_DB_NAME`. There is no extra login.
 
@@ -17,7 +17,10 @@ The MCP server is **local** stdio so Cursor or Claude Desktop can talk to the ex
 - `list_applications` — compact application rows (company, role, status, dates, optional fit total), filterable by text/status/lookback
 - `get_application_details` — one application: stage, last few email subjects, interview rounds, action summary, fit totals, and recovery provenance (`foundVia`, `matchSignals`). No bodies, senders, posting URLs, candidate text, or JD text
 - `get_application_insights` — the **stored** latest insights run (timestamp, headline/conclusion, coverage counts, sample sizes). Does not Re-run or call OpenAI
-- `save_job_prospect` — Claude extracts company and title from the pasted JD (aggregator pastes are the usual input) and passes the original text plus optional location, seniority, requisition ID, URL, and salary. URL and requisition ID are optional and are not required for automatic matching. Raw text is stored separately from a deterministically cleaned copy (aggregator UI clutter stripped, no second LLM call). The save does not create an application. The tool returns `matchStatus` (`awaiting_gmail_application`, `queued_for_scoring`, `pending_review`, `scored`, or `unmatched`) and a `note` — report that, not a guessed “saved and evaluated.” Unique company/title matches may start a **company-scoped** background recovery run that can attach, score, and sync the tracker. `recoveryQueued: true` means that run was started or already running, not that scoring finished. `matchStatus: scored` is the only success value that means a stored fit already exists. If a recovery run is already in progress, the company-scoped request is remembered and processed when that run finishes. Gmail/API full recovery is unchanged (all pending companies in the sync window). The applications dashboard shows Gmail rows only; a standalone prospect is not an application. While an open prospect is uniquely matched to an unscored Gmail row, JD match reads “JD saved — scoring” instead of “Not checked yet.”
+- `list_unconfirmed_prospects` — saved JDs that still need an answer (`needs_answer`) or were marked applied with no matching email yet (`applied_no_email`). Ask the user about each `needs_answer` row, then record it with `mark_prospect_applied`
+- `save_job_prospect` — Claude extracts company and title from the pasted JD (aggregator pastes are the usual input) and passes the original text plus optional location, seniority, requisition ID, URL, and salary. URL and requisition ID are optional and are not required for automatic matching. Raw text is stored separately from a deterministically cleaned copy (aggregator UI clutter stripped, no second LLM call). The save does not create an application by itself. New saves are assumed applied unless `applied: false`. The tool returns `matchStatus` (`awaiting_gmail_application`, `queued_for_scoring`, `pending_review`, `scored`, or `unmatched`) and a `note` — report that, not a guessed “saved and evaluated.” Unique company/title matches may start a **company-scoped** background recovery run that can attach, score, and sync the tracker. `recoveryQueued: true` means that run was started or already running, not that scoring finished. `matchStatus: scored` is the only success value that means a stored fit already exists. If a recovery run is already in progress, the company-scoped request is remembered and processed when that run finishes. Gmail/API full recovery is unchanged (all pending companies in the sync window). The applications dashboard shows Gmail rows only; a standalone prospect is not an application. While an open prospect is uniquely matched to an unscored Gmail row, JD match reads “JD saved — scoring” instead of “Not checked yet.”
+- `mark_prospect_applied` — record applied (default) or not applied. Identify by `prospectId` or company + title. When no Gmail application matches yet, the JD is scored and added to the tracker as applied in the background. `applied: false` removes a tracker row this tool created
+- `link_prospect_to_application` — attach a saved prospect to an existing Gmail application the matcher missed (company or title differs). If the row is already scored, this only links it; otherwise it scores from the saved JD
 
 **Matching (tested)**
 
@@ -84,7 +87,19 @@ Typical loop:
 2. `get_scoring_audit_context` — one allowlisted packet: stored JD, persisted category/capability/survivability breakdown, rules and extraction when the snapshot exists, current profile, and the recommended resume. Missing historical internals are listed in `evidenceGaps` instead of being reconstructed
 3. Review about 15–20 applications, compare similar roles, and report isolated errors vs repeated patterns. A proposed corrected score is an opinion with evidence, never a write
 
-The audit tools do not call OpenAI and do not change evaluations, tracker rows, insights, or weights. Claude's audit is not ground truth. After a rule fix, `rescore_application` replays a stored score through the current rules and creates a proposed revision; it changes nothing until you approve it in the dashboard.
+The audit tools do not call OpenAI and do not change evaluations, tracker rows, insights, or weights. Claude's audit is not ground truth.
+
+**Score proposals and repairs**
+
+- `propose_scoring_correction` — evidence-backed correction to an allowlisted scoring input (years minimum, inferred seniority, mixed-stack vs exclusive language, or role lane). Requires the application key, current evaluation fingerprint, original and proposed values, and JD quotes from the stored posting. The engine recomputes the score; a numeric score you supply is ignored. Creates a proposed revision only
+- `rescore_application` — replay one stored score through the current rules (no new LLM call) and create a proposed revision. Returns `NO_CORRECTION` when the current rules give the same score. Role-lane changes need `allowRoleLaneChange` after explicit review
+- `repair_receipt_scores` — find scored applications whose stored "JD" is really a confirmation page (which inflates fit). `apply: false` (default) only lists them; `apply: true` withdraws those scores, marks the rows for recovery again, and starts a recovery run
+
+Score revisions go live only after you approve them in the dashboard. Assistants cannot approve a revision.
+
+**Company size**
+
+- `backfill_company_sizes` — look up headcount for companies whose postings never stated size. `dryRun` (default true) reports how many companies would be searched and the maximum cost. A real run is one web search per company, capped by `capUsd` (default $2) and remaining Serper credits, with no LLM call. Results are cached so no company is searched twice. Get the user's go-ahead before `dryRun: false`, then rerun insights.
 
 **Gmail evidence limits**
 
@@ -93,7 +108,7 @@ The audit tools do not call OpenAI and do not change evaluations, tracker rows, 
 **What MCP does not do**
 
 - Score at the moment of capture, or run a full 120-day recovery across unrelated companies when a prospect is saved
-- Auto-score a submitted JD candidate, pick among competing postings, overwrite a scored evaluation, approve a score revision, confirm a JD, or send email
+- Auto-score a submitted JD candidate, pick among competing postings, overwrite a scored evaluation, approve a score revision, confirm a JD, query Gmail live, create drafts, or send email
 - Autonomous web scraping or scheduled browsing. The recovery queue is a resumable backlog, not a posting crawler
 - Direct Gmail access from MCP (including raw bodies), or a second scoring engine inside MCP
 - An MCP client inside the web app

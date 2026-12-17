@@ -52,7 +52,7 @@ export const env = {
   mongoUri: process.env.MONGO_URI ?? "mongodb://127.0.0.1:27017/job_agent_mvp",
   mongoDbName: process.env.MONGO_DB_NAME ?? "job_agent_mvp",
   openAiApiKey: process.env.OPENAI_API_KEY,
-  openAiModel: process.env.OPENAI_MODEL ?? "gpt-5-mini",
+  openAiModel: process.env.OPENAI_MODEL ?? "gpt-6.1-terra",
   resumeContextDir: process.env.RESUME_CONTEXT_DIR,
   autoImportTrackerOnStart: parseBooleanEnv(
     process.env.AUTO_IMPORT_TRACKER_ON_START,
@@ -85,10 +85,10 @@ export const env = {
   ),
   /** IANA zone assumed for interview times that an email states without a timezone. */
   userTimezone: process.env.USER_TIMEZONE?.trim() || Intl.DateTimeFormat().resolvedOptions().timeZone,
-  /** USD per 1M tokens; defaults are gpt-5-mini list prices. */
-  openAiInputPricePerM: Number(process.env.OPENAI_INPUT_PRICE_PER_M ?? 0.25),
+  /** USD per 1M tokens; defaults are gpt-6.1-terra list prices (gpt-5-mini was shut down Dec 11, 2026). */
+  openAiInputPricePerM: Number(process.env.OPENAI_INPUT_PRICE_PER_M ?? 0.5),
   openAiCachedInputPricePerM: Number(process.env.OPENAI_CACHED_INPUT_PRICE_PER_M ?? 0.025),
-  openAiOutputPricePerM: Number(process.env.OPENAI_OUTPUT_PRICE_PER_M ?? 2),
+  openAiOutputPricePerM: Number(process.env.OPENAI_OUTPUT_PRICE_PER_M ?? 2.5),
   jdRecoveryMaxPerRun: Number(process.env.JD_RECOVERY_MAX_PER_RUN ?? 5),
   /** Minutes between background Gmail syncs (0 disables). */
   gmailAutoSyncMinutes: Math.max(0, Number(process.env.GMAIL_AUTO_SYNC_MINUTES ?? 15) || 0),
